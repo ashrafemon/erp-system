@@ -342,7 +342,7 @@ a:hover{color:var(--accent)}
   </a>
   <a class="c-item" href="#s06">
     <span class="c-no">06</span>
-    <span class="c-name"><b>Message Queue</b><em>one port, broker by parameter</em></span>
+    <span class="c-name"><b>Message Queue</b><em>one port, one target from routing</em></span>
     <span class="c-db">no table</span>
   </a>
   <a class="c-item" href="#s07">
@@ -353,7 +353,7 @@ a:hover{color:var(--accent)}
   <a class="c-item" href="#s08">
     <span class="c-no">08</span>
     <span class="c-name"><b>Saga</b><em>orchestrated long-running processes</em></span>
-    <span class="c-db">5 tables</span>
+    <span class="c-db">3 Saga-owned tables</span>
   </a>
   <a class="c-item" href="#s09">
     <span class="c-no">09</span>
@@ -374,7 +374,7 @@ a:hover{color:var(--accent)}
     <aside class="cover-side">
       <div class="stat-grid">
         <div class="stat"><b>11</b><span>services</span></div>
-        <div class="stat"><b>21</b><span>tables</span></div>
+        <div class="stat"><b>19</b><span>tables</span></div>
         <div class="stat"><b>3</b><span>stateless</span></div>
         <div class="stat"><b>1</b><span>source of truth</span></div>
       </div>
@@ -447,7 +447,7 @@ a:hover{color:var(--accent)}
       <p>These eleven services are not a menu; they are four jobs. First we protect the request: idempotency stops duplicates, and the lock stops two replicas doing the same critical work. Then we do the work: numbering allocates the business number, the database commits the fact, and the cache absorbs reads. Then we move the fact: the outbox writes it with the transaction, the queue carries it, the inbox dedupes it, and the saga coordinates the long-running parts. Finally we speak: the resolver turns codes into localized text, and notifications turn business facts into messages. The whole design rests on one rule: the database owns truth, and every async hop is at-least-once with an idempotent consumer.</p>
     </div>
   </div>
-  <footer class="sheet-foot"><span>How the eleven connect · map and opening</span><span>21 tables across 11 services</span><span>Sheet 2 / 13</span></footer>
+  <footer class="sheet-foot"><span>How the eleven connect · map and opening</span><span>19 tables across 11 services</span><span>Sheet 2 / 13</span></footer>
 </section>
 
 <section class="sheet service" id="s01">
@@ -615,7 +615,7 @@ a:hover{color:var(--accent)}
     <section class="pane pane-flow">
       <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
       <ol class="steps">
-        <li><div class="num">01</div><div class="step"><b>append in the transaction</b><span>Aggregate save + outbox.append commit together. Nothing leaves the process yet.</span></div></li><li><div class="num">02</div><div class="step"><b>Dispatcher tick</b><span>Every 10 seconds, batch of 100. The poller runs outside the business transaction.</span></div></li><li><div class="num">03</div><div class="step"><b>Claim</b><span>SKIP LOCKED, due now, lease free. Stamp claim_token + claimed_at, attempts + 1, status PUBLISHING.</span></div></li><li><div class="num">04</div><div class="step"><b>Publish</b><span>MessageQueue.publish(envelope) and EventBus.emit. The envelope names the broker.</span></div></li><li><div class="num">05</div><div class="step"><b>Success</b><span>CAS on (id, status, claim_token) → PUBLISHED + published_at.</span></div></li><li><div class="num">06</div><div class="step"><b>Retry</b><span>CAS back to PENDING with exponential available_at and last_error.</span></div></li><li><div class="num">07</div><div class="step"><b>Dead letter</b><span>attempts ≥ max_attempts (10) → DEAD_LETTER. Parked for operators, never auto-deleted.</span></div></li><li><div class="num">08</div><div class="step"><b>Crash recovery</b><span>No reconciler: an expired claim is just another due row on the next tick.</span></div></li><li><div class="num">09</div><div class="step"><b>Retention</b><span>Hourly purge of PUBLISHED rows older than 24 hours.</span></div></li>
+        <li><div class="num">01</div><div class="step"><b>append in the transaction</b><span>Aggregate save + outbox.append commit together. Nothing leaves the process yet.</span></div></li><li><div class="num">02</div><div class="step"><b>Dispatcher tick</b><span>Every 10 seconds, batch of 100. The poller runs outside the business transaction.</span></div></li><li><div class="num">03</div><div class="step"><b>Claim</b><span>SKIP LOCKED, due now, lease free. Stamp claim_token + claimed_at, attempts + 1, status PUBLISHING.</span></div></li><li><div class="num">04</div><div class="step"><b>Publish</b><span>MessageQueue publishes once to the broker selected by MessageRoutingPolicy. Durable local consumers receive through Inbox; no direct EventBus emit.</span></div></li><li><div class="num">05</div><div class="step"><b>Success</b><span>CAS on (id, status, claim_token) → PUBLISHED + published_at.</span></div></li><li><div class="num">06</div><div class="step"><b>Retry</b><span>CAS back to PENDING with exponential available_at and last_error.</span></div></li><li><div class="num">07</div><div class="step"><b>Dead letter</b><span>attempts ≥ max_attempts (10) → DEAD_LETTER. Parked for operators, never auto-deleted.</span></div></li><li><div class="num">08</div><div class="step"><b>Crash recovery</b><span>No reconciler: an expired claim is just another due row on the next tick.</span></div></li><li><div class="num">09</div><div class="step"><b>Retention</b><span>Hourly purge of PUBLISHED rows older than 24 hours.</span></div></li>
       </ol>
     </section>
   </div>
@@ -658,7 +658,7 @@ a:hover{color:var(--accent)}
     <section class="pane pane-flow">
       <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
       <ol class="steps">
-        <li><div class="num">01</div><div class="step"><b>emit(envelope)</b><span>The publisher emits the same envelope the brokers carry.</span></div></li><li><div class="num">02</div><div class="step"><b>Fan-out</b><span>EventEmitter2 delivers to every @OnEvent listener, synchronously.</span></div></li><li><div class="num">03</div><div class="step"><b>Delegate</b><span>Each listener calls its use case; no business logic sits inline.</span></div></li><li><div class="num">04</div><div class="step"><b>Isolate</b><span>Per-listener try/catch: one failure never blocks the others.</span></div></li><li><div class="num">05</div><div class="step"><b>Direct use</b><span>A use case may emit for a local projection or cache refresh, with no durability.</span></div></li>
+        <li><div class="num">01</div><div class="step"><b>emit(envelope)</b><span>A use case emits a local-only event directly; no broker routing or Outbox is involved.</span></div></li><li><div class="num">02</div><div class="step"><b>Fan-out</b><span>EventEmitter2 delivers to local @OnEvent listeners, synchronously.</span></div></li><li><div class="num">03</div><div class="step"><b>Delegate</b><span>Each listener calls its use case; no business logic sits inline.</span></div></li><li><div class="num">04</div><div class="step"><b>Isolate</b><span>Per-listener try/catch: one failure never blocks the others.</span></div></li><li><div class="num">05</div><div class="step"><b>Direct use</b><span>Use only for local projections or cache refreshes that can be rebuilt after a crash.</span></div></li>
       </ol>
     </section>
   </div>
@@ -670,7 +670,7 @@ a:hover{color:var(--accent)}
     </div>
     <div class="speech">
       <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
-      <p>The event bus is the campfire inside the monolith, not the mailroom. It carries the same envelope as the broker, but it fans out in-process through EventEmitter2 and forgets immediately. That is perfect for projections and cache refreshes: if the process dies, we can rebuild. It is not acceptable for anything that must survive a crash. Those reactions go through the outbox, then the queue, then the inbox. One listener failing must never stop the others, so isolation is per listener, and every listener delegates to a use case instead of running logic inline.</p>
+      <p>The event bus is the campfire inside the monolith, not the mailroom. A use case emits locally; EventEmitter2 fans out in-process and forgets immediately, without routing or touching the Outbox. That is perfect for projections and cache refreshes: if the process dies, we can rebuild. It is not acceptable for anything that must survive a crash. Those reactions go through the outbox, then the queue, then the inbox. One listener failing must never stop the others, so isolation is per listener, and every listener delegates to a use case instead of running logic inline.</p>
     </div>
     <div class="bottomline">
       <p class="keyline"><b>Key line</b>Convenience inside the process; durability is never its job.</p>
@@ -685,7 +685,7 @@ a:hover{color:var(--accent)}
     <div class="svc-no">06</div>
     <div class="svc-title">
       <p class="kicker">Common service · 06 of 11</p>
-      <h2>Message Queue<em>one port, broker by parameter</em></h2>
+      <h2>Message Queue<em>one port, one target from routing</em></h2>
       <p class="role">Infrastructure-agnostic transport after an outbox row is ready. It knows exchanges and routing keys, not domain meaning.</p>
       <div class="pills"><span><b>DB</b>none</span><span><b>Ports</b>publish · subscribe</span><span><b>Failure</b>transport</span></div>
     </div>
@@ -701,7 +701,7 @@ a:hover{color:var(--accent)}
     <section class="pane pane-flow">
       <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
       <ol class="steps">
-        <li><div class="num">01</div><div class="step"><b>Claim</b><span>The outbox dispatcher claims a due row and calls publish(envelope).</span></div></li><li><div class="num">02</div><div class="step"><b>Route</b><span>publish-message switches on envelope.broker; rabbitmq is the only driver.</span></div></li><li><div class="num">03</div><div class="step"><b>Publish</b><span>Exchange erp.events, routing key = eventName, persistent, publisher confirms, bounded timeout.</span></div></li><li><div class="num">04</div><div class="step"><b>Deliver</b><span>The owning module receives with prefetch 1.</span></div></li><li><div class="num">05</div><div class="step"><b>Consume</b><span>Inbox.receive → use case → Inbox.complete → ACK; failure → fail + NACK.</span></div></li><li><div class="num">06</div><div class="step"><b>Settle</b><span>The publisher confirm lets the outbox CAS the row to PUBLISHED.</span></div></li><li><div class="num">07</div><div class="step"><b>Unsupported target</b><span>kafka or sqs raises UnsupportedBrokerTargetError; the row parks FAILED instead of retrying forever.</span></div></li>
+        <li><div class="num">01</div><div class="step"><b>Claim</b><span>The outbox dispatcher claims a due row and calls publish(envelope).</span></div></li><li><div class="num">02</div><div class="step"><b>Route</b><span>MessageRoutingPolicy resolves one target; RabbitMQ is the only driver today.</span></div></li><li><div class="num">03</div><div class="step"><b>Publish</b><span>Exchange erp.events, routing key = eventName, persistent, publisher confirms, bounded timeout.</span></div></li><li><div class="num">04</div><div class="step"><b>Deliver</b><span>The owning module receives with prefetch 1.</span></div></li><li><div class="num">05</div><div class="step"><b>Consume</b><span>Inbox.receive → use case → Inbox.complete → ACK; failure → fail + NACK.</span></div></li><li><div class="num">06</div><div class="step"><b>Settle</b><span>The publisher confirm lets the outbox CAS the row to PUBLISHED.</span></div></li><li><div class="num">07</div><div class="step"><b>Unsupported target</b><span>kafka or sqs raises UnsupportedBrokerTargetError; the row parks FAILED instead of retrying forever.</span></div></li>
       </ol>
     </section>
   </div>
@@ -709,11 +709,11 @@ a:hover{color:var(--accent)}
   <footer class="svc-notes">
     <div class="notes-grid">
       <div class="note-block"><b>Description</b><p>A transport port for RabbitMQ with publisher confirms and manual consumer acknowledgement.</p></div>
-      <div class="note-block"><b>Short note</b><p>One port, broker by parameter. No retry policy, no DLQ and no domain semantics here.</p></div>
+      <div class="note-block"><b>Short note</b><p>One port, broker from routing. No retry policy, no DLQ and no domain semantics here.</p></div>
     </div>
     <div class="speech">
       <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
-      <p>The queue is deliberately boring. Business code calls publish with an envelope, and the envelope names the broker. Today only RabbitMQ has a driver, so publish goes to the erp.events exchange with the event name as the routing key, persistent and confirmation-bounded. On the other side the owning module subscribes, but it never acknowledges on its own. It goes through the inbox, runs the use case, marks it complete, and only then ACKs. If you ask for Kafka or SQS, you get a clear unsupported-broker error and the outbox parks the row instead of retrying forever. Transport here; retry policy and durability upstream.</p>
+      <p>The queue is deliberately boring. Business code calls publish with an envelope, and the envelope the routing projection names the broker. Today only RabbitMQ has a driver, so publish goes to the erp.events exchange with the event name as the routing key, persistent and confirmation-bounded. On the other side the owning module subscribes, but it never acknowledges on its own. It goes through the inbox, runs the use case, marks it complete, and only then ACKs. If you ask for Kafka or SQS, you get a clear unsupported-broker error and the outbox parks the row instead of retrying forever. Transport here; retry policy and durability upstream.</p>
     </div>
     <div class="bottomline">
       <p class="keyline"><b>Key line</b>Transport with confirms; retries belong upstream.</p>
@@ -749,7 +749,7 @@ a:hover{color:var(--accent)}
     <section class="pane pane-flow">
       <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
       <ol class="steps">
-        <li><div class="num">01</div><div class="step"><b>Deliver</b><span>A broker or a local listener hands the message envelope to the module that owns it. Nothing has run yet.</span></div></li><li><div class="num">02</div><div class="step"><b>receive()</b><span>First call of the consumer, inside its own transaction: INSERT a row keyed by tenant, company, consumerKey, messageId. The insert is the claim.</span></div></li><li><div class="num">03</div><div class="step"><b>DUPLICATE</b><span>That pair already exists and is PROCESSED, so we return at once. The business code never runs a second time.</span></div></li><li><div class="num">04</div><div class="step"><b>BUSY</b><span>The row exists but is taken: another worker holds it, it is SUSPENDED, or backoff is not due yet. Return and let redelivery try later.</span></div></li><li><div class="num">05</div><div class="step"><b>Execute</b><span>Only an ACQUIRED claim continues: restore tenant, company and user context from the envelope, then run the use case.</span></div></li><li><div class="num">06</div><div class="step"><b>complete()</b><span>Compare-and-set the claim to PROCESSED. Only when this commit lands does the broker receive its ACK.</span></div></li><li><div class="num">07</div><div class="step"><b>fail()</b><span>Add one to attempts, set next_attempt_at from the backoff schedule, then NACK so the broker redelivers the same message later.</span></div></li><li><div class="num">08</div><div class="step"><b>Sweep</b><span>A recurring job: expired lease with the attempt cap reached parks the row SUSPENDED for an operator. PROCESSED rows are purged after 30 days.</span></div></li>
+        <li><div class="num">01</div><div class="step"><b>Deliver</b><span>A broker or a local listener hands the message envelope to the module that owns it. Nothing has run yet.</span></div></li><li><div class="num">02</div><div class="step"><b>receive()</b><span>First call of the consumer, inside its own transaction: INSERT a row keyed by tenant, company, consumerKey, messageId. The insert is the claim.</span></div></li><li><div class="num">03</div><div class="step"><b>DUPLICATE</b><span>That pair already exists and is PROCESSED, so we return at once. The business code never runs a second time.</span></div></li><li><div class="num">04</div><div class="step"><b>BUSY</b><span>The row exists but is taken: another worker holds it, it is SUSPENDED, or backoff is not due yet. Return and let redelivery try later.</span></div></li><li><div class="num">05</div><div class="step"><b>Execute</b><span>Only an ACQUIRED claim continues: restore tenant, company and user context from the envelope, then run the use case.</span></div></li><li><div class="num">06</div><div class="step"><b>complete()</b><span>Commit business writes and PROCESSED in the same transaction when possible; ACK only after commit.</span></div></li><li><div class="num">07</div><div class="step"><b>fail()</b><span>Persist next_attempt_at, then use broker-native delayed NACK or durable delayed redelivery before ACK; never hot-loop.</span></div></li><li><div class="num">08</div><div class="step"><b>Sweep</b><span>A recurring job: expired lease with the attempt cap reached parks the row SUSPENDED for an operator. PROCESSED rows are purged after 30 days.</span></div></li>
       </ol>
     </section>
   </div>
@@ -778,14 +778,14 @@ a:hover{color:var(--accent)}
       <p class="kicker">Common service · 08 of 11</p>
       <h2>Saga<em>orchestrated long-running processes</em></h2>
       <p class="role">A durable orchestrator for work that spans modules and time: plan snapshot, step queue, reverse compensation.</p>
-      <div class="pills"><span><b>DB</b>5 tables</span><span><b>Ports</b>SagaPort + action</span><span><b>Failure</b>compensate</span></div>
+      <div class="pills"><span><b>DB</b>3 Saga-owned tables</span><span><b>Ports</b>SagaPort + action</span><span><b>Failure</b>compensate</span></div>
     </div>
     <div class="sheet-tag">SHEET 10 <span>/ 13</span></div>
   </header>
 
   <div class="svc-body">
     <section class="pane pane-db">
-      <div class="pane-h"><h3>DB design</h3><span>5 tables · plan to ledger</span></div>
+      <div class="pane-h"><h3>DB design</h3><span>3 Saga-owned tables · shared Inbox and Outbox</span></div>
       <article class="tbl map">
     <div class="tbl-h"><b>saga_plan_config</b><span>projection</span></div>
     <p>One effective plan per scope, event and version; read-only configuration.</p>
@@ -801,23 +801,13 @@ a:hover{color:var(--accent)}
     <p>Durable step queue; the row id is the action idempotency key.</p>
     <div class="cols"><div class="col pk"><span>id</span></div><div class="col fk"><span>instance_id</span></div><div class="col "><span>step_id</span></div><div class="col "><span>kind</span></div><div class="col "><span>action</span></div><div class="col "><span>status</span></div><div class="col "><span>attempts</span></div><div class="col "><span>run_at</span></div><div class="col "><span>locked_by</span></div><div class="col "><span>lock_until</span></div><div class="col "><span>input</span></div><div class="col "><span>output</span></div></div>
     <div class="keys">UQ(instance_id, step_id, kind) · IX(status, run_at) · claim SKIP LOCKED + lease</div>
-  </article><article class="tbl map">
-    <div class="tbl-h"><b>saga_inbox</b><span>dedupe + buffer</span></div>
-    <p>Dedupe by consumer and message id, plus buffering for early events.</p>
-    <div class="cols"><div class="col pk"><span>id</span></div><div class="col "><span>tenant_id</span></div><div class="col "><span>company_id</span></div><div class="col "><span>consumer_key</span></div><div class="col "><span>message_id</span></div><div class="col "><span>instance_id</span></div><div class="col "><span>status</span></div><div class="col "><span>reason</span></div><div class="col "><span>attempts</span></div><div class="col "><span>next_attempt_at</span></div></div>
-    <div class="keys">UQ(tenant, company, consumer_key, message_id) · IX(instance_id, status)</div>
-  </article><article class="tbl map">
-    <div class="tbl-h"><b>saga_outbox</b><span>publication</span></div>
-    <p>Saga lifecycle and completion events, published by the shared dispatcher.</p>
-    <div class="cols"><div class="col pk"><span>id</span></div><div class="col "><span>tenant_id</span></div><div class="col "><span>company_id</span></div><div class="col "><span>message_id</span></div><div class="col "><span>event_name</span></div><div class="col "><span>payload</span></div><div class="col "><span>status</span></div><div class="col "><span>attempts</span></div><div class="col "><span>available_at</span></div><div class="col "><span>claim_token</span></div></div>
-    <div class="keys">Same shape as outbox_messages · shared dispatcher and retention</div>
-  </article>
+  </article><div class="tbl shared"><div class="tbl-h"><b>Shared ledgers</b><span>Inbox 07 + Outbox 04</span></div><p>Saga dedupes in Inbox 07 (consumer_key = saga:&lt;saga_key&gt;); early events are BUFFER rows in saga_steps. Lifecycle and completion events append to shared outbox_messages (aggregate_type = saga_instance).</p></div>
     </section>
 
     <section class="pane pane-flow">
       <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
       <ol class="steps">
-        <li><div class="num">01</div><div class="step"><b>accept(envelope)</b><span>SagaPort takes the event and writes one row into saga_inbox, keyed by consumer key + message id. A duplicate stops right here.</span></div></li><li><div class="num">02</div><div class="step"><b>Match plan</b><span>Find the ACTIVE plan for this event_name and event_version, honour its requires / when filter, and render the correlation key.</span></div></li><li><div class="num">03</div><div class="step"><b>Start or advance</b><span>No live instance: create one with a snapshot of the plan, cursor 0 and a unique live_key. Otherwise advance the existing cursor.</span></div></li><li><div class="num">04</div><div class="step"><b>Enqueue</b><span>Write exactly one PENDING step row at a time. Its kind is DO, or WAIT when progress is blocked on an event.</span></div></li><li><div class="num">05</div><div class="step"><b>Claim</b><span>A worker claims runnable steps with SKIP LOCKED plus a lease, taking its turns fairly across companies.</span></div></li><li><div class="num">06</div><div class="step"><b>Run</b><span>Call SAGA_ACTION.do(ctx) with idempotencyKey = the step row id, so a retried step cannot execute its action twice.</span></div></li><li><div class="num">07</div><div class="step"><b>Settle</b><span>Compare-and-set the row to DONE with its output. Technical error retries with backoff; a business failure starts compensation.</span></div></li><li><div class="num">08</div><div class="step"><b>Wait or complete</b><span>A WAIT row parks until the matching event or timeout arrives. The last step sets COMPLETED and emits onComplete into saga_outbox.</span></div></li><li><div class="num">09</div><div class="step"><b>Compensate</b><span>UNDO rows run in reverse completion order. All succeed → COMPENSATED; one keeps failing → FAILED_MANUAL plus an alert.</span></div></li>
+        <li><div class="num">01</div><div class="step"><b>accept(envelope)</b><span>SagaPort takes the event and claims one row in the platform Inbox (07), keyed by consumer key + message id. A duplicate stops right here.</span></div></li><li><div class="num">02</div><div class="step"><b>Match plan</b><span>Find the ACTIVE plan for this event_name and event_version, honour its requires / when filter, and render the correlation key.</span></div></li><li><div class="num">03</div><div class="step"><b>Start or advance</b><span>No live instance: create one with a snapshot of the plan, cursor 0 and a unique live_key. Otherwise advance the existing cursor.</span></div></li><li><div class="num">04</div><div class="step"><b>Enqueue</b><span>Write one PENDING step row at a time; early matching events are BUFFER rows in saga_steps.</span></div></li><li><div class="num">05</div><div class="step"><b>Claim</b><span>A worker claims runnable steps with SKIP LOCKED plus a lease, taking its turns fairly across companies.</span></div></li><li><div class="num">06</div><div class="step"><b>Run</b><span>Call SAGA_ACTION.do(ctx) with idempotencyKey = the step row id, so a retried step cannot execute its action twice.</span></div></li><li><div class="num">07</div><div class="step"><b>Settle</b><span>Compare-and-set the row to DONE with its output. Technical error retries with backoff; a business failure starts compensation.</span></div></li><li><div class="num">08</div><div class="step"><b>Wait or complete</b><span>A WAIT row parks until the matching event or timeout arrives. The last step sets COMPLETED and emits onComplete into Outbox 04.</span></div></li><li><div class="num">09</div><div class="step"><b>Compensate</b><span>UNDO rows run in reverse completion order. All succeed → COMPENSATED; one keeps failing → FAILED_MANUAL plus an alert.</span></div></li>
       </ol>
     </section>
   </div>
@@ -829,7 +819,7 @@ a:hover{color:var(--accent)}
     </div>
     <div class="speech">
       <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
-      <p>Saga is for work that cannot fit in one database transaction: it spans modules and time. A business event is accepted into the saga inbox, which dedupes it. We match an active plan, render the correlation key, and either start an instance with a snapshot of that plan or advance an existing one. The step queue is durable: one row per step, and the row id is the idempotency key given to the business action. The worker claims with SKIP LOCKED and a lease, so a crash frees the step for the next tick. Success settles DONE; a technical error retries; a business failure flips to COMPENSATING and runs the undo steps in reverse. No two-phase commit: at-least-once plus idempotency plus compensation is the contract.</p>
+      <p>Saga is for work that cannot fit in one database transaction: it spans modules and time. The saga consumer claims the event through platform Inbox (consumer_key = saga:<key>); early events are buffered as saga_steps BUFFER rows. We match an active plan, render the correlation key, and either start an instance with a snapshot of that plan or advance an existing one. The step queue is durable: one row per step, and the row id is the idempotency key given to the business action. The worker claims with SKIP LOCKED and a lease, so a crash frees the step for the next tick. Success settles DONE; a technical error retries; a business failure flips to COMPENSATING and runs the undo steps in reverse. No two-phase commit: at-least-once plus idempotency plus compensation is the contract.</p>
     </div>
     <div class="bottomline">
       <p class="keyline"><b>Key line</b>Orchestrate with a durable queue, compensate in reverse.</p>
@@ -845,7 +835,7 @@ a:hover{color:var(--accent)}
     <div class="svc-title">
       <p class="kicker">Common service · 09 of 11</p>
       <h2>Message Resolver<em>registry plus resolution</em></h2>
-      <p class="role">Business code throws a stable code; this capability returns localized text and the canonical fallback with it.</p>
+      <p class="role">A global APP_FILTER catches Nest HttpException subclasses—including NotFoundException (404), ConflictException (409), BadRequestException (400), UnauthorizedException (401) and ForbiddenException (403)—plus ordinary Errors; it preserves or maps status and resolves a safe localized response. Domain code stays framework-independent.</p>
       <div class="pills"><span><b>DB</b>2 projections</span><span><b>Port</b>MessagePort</span><span><b>Failure</b>fallback</span></div>
     </div>
     <div class="sheet-tag">SHEET 11 <span>/ 13</span></div>
@@ -870,7 +860,7 @@ a:hover{color:var(--accent)}
     <section class="pane pane-flow">
       <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
       <ol class="steps">
-        <li><div class="num">01</div><div class="step"><b>Business throws</b><span>A use case throws a stable code with its parameters and a canonical fallback. No user-facing sentence is written in business code.</span></div></li><li><div class="num">02</div><div class="step"><b>Pick locale</b><span>At the response boundary: take Accept-Language if the company supports that language, otherwise use settings.default_locale.</span></div></li><li><div class="num">03</div><div class="step"><b>One lookup</b><span>The cache key contains config_version. A MISS does exactly one indexed read of message_config for tenant, company, code and locale.</span></div></li><li><div class="num">04</div><div class="step"><b>Render</b><span>Check the supplied values against parameter_schema, then format dates, times and numbers using the company localization profile.</span></div></li><li><div class="num">05</div><div class="step"><b>Return both</b><span>Every response carries the resolved text and the canonical fallback, plus locale, code, type and category.</span></div></li><li><div class="num">06</div><div class="step"><b>Gaps</b><span>Missing parameter: log the bug and send the fallback text. Unknown code: return the raw code and raise an alert.</span></div></li><li><div class="num">07</div><div class="step"><b>Invalidate</b><span>Publishing a new config_version invalidates all cached messages and the catalog at once - no per-key eviction.</span></div></li>
+        <li><div class="num">01</div><div class="step"><b>Catch every throw</b><span>Register the global filter with Nest's APP_FILTER provider token; it handles built-in HttpExceptions, ordinary Error and non-Error values.</span></div></li><li><div class="num">02</div><div class="step"><b>Normalize</b><span>Built-in HttpExceptions keep getStatus(): NotFoundException 404, ConflictException 409, BadRequestException 400, UnauthorizedException 401, ForbiddenException 403. Use structured code/params or map status to HTTP.*. Plain Error may carry stable code/params.</span></div></li><li><div class="num">03</div><div class="step"><b>Safe unknown</b><span>Unknown Error/non-Error → COMMON.INTERNAL_ERROR, HTTP 500. Log details with traceId; never return message or stack.</span></div></li><li><div class="num">04</div><div class="step"><b>Pick locale</b><span>Supported Accept-Language, otherwise company settings.default_locale.</span></div></li><li><div class="num">05</div><div class="step"><b>Resolve + render</b><span>Cache by config_version; one indexed message_config read on MISS. Validate parameters and apply company formats.</span></div></li><li><div class="num">06</div><div class="step"><b>Respond</b><span>Preserve normalized status; return code, localized message, canonical fallback and traceId.</span></div></li><li><div class="num">07</div><div class="step"><b>Fail safely</b><span>Unknown code or resolver outage gets a safe generic fallback; missing params are logged, never expose exception internals.</span></div></li><li><div class="num">08</div><div class="step"><b>Invalidate</b><span>New config_version invalidates cached messages and catalog together.</span></div></li>
       </ol>
     </section>
   </div>
@@ -878,15 +868,15 @@ a:hover{color:var(--accent)}
   <footer class="svc-notes">
     <div class="notes-grid">
       <div class="note-block"><b>Description</b><p>A read-only projection of the message registry plus deterministic localization rendering.</p></div>
-      <div class="note-block"><b>Short note</b><p>Codes are immutable contracts. Both resolved text and fallback ship on every response.</p></div>
+      <div class="note-block"><b>Short note</b><p>One global APP_FILTER; HttpException status is preserved, unknown errors become safe 500s.</p></div>
     </div>
     <div class="speech">
       <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
-      <p>The resolver exists so business code never contains prose. A use case throws a stable code, parameters and a canonical fallback. It does not know whether the user reads English, Bangla or Arabic. At the response boundary we pick the locale from Accept-Language when the company supports it, otherwise the company default. Then exactly one lookup against a merged projection row keyed by config_version. We validate parameters, format dates, numbers and currency with the company profile, and return both the resolved text and the fallback. A missing translation can never produce an empty message, and a configuration bump invalidates every cached string at once.</p>
+      <p>Every thrown value reaches the global APP_FILTER. Nest NotFoundException, ConflictException, BadRequestException, UnauthorizedException and ForbiddenException are HttpException subclasses; the filter preserves their 404, 409, 400, 401 and 403 statuses, respectively, and maps them to stable codes. Domain/business code stays framework-independent and throws ordinary Error with optional code and parameters; the boundary maps known codes to statuses. Unknown errors and non-Error values become a generic 500. We log details with traceId but never expose raw messages or stacks. The filter resolves the supported request locale, reads the merged message projection once on cache miss, validates and renders parameters, then returns localized text and fallback with the normalized status. If resolution fails, it still sends a safe generic response.</p>
     </div>
     <div class="bottomline">
-      <p class="keyline"><b>Key line</b>Stable code in, localized text out — fallback always attached.</p>
-      <p class="watch"><b>Watch out</b>No text in business code; no override chain and no per-request join.</p>
+      <p class="keyline"><b>Key line</b>Throw ordinary errors; normalize once at the global HTTP boundary.</p>
+      <p class="watch"><b>Watch out</b>Never leak Error.message, stack or Nest internals; unknown errors are generic 500s.</p>
     </div>
   </footer>
   <footer class="sheet-foot"><span>Common services 01–11 · DB design &amp; execution flow</span><span>Full column reference: <a href="09-message-resolver.html">09-message-resolver.html</a></span><span>Sheet 11 / 13</span></footer>
