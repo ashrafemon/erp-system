@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Common Services — Database Design &amp; Execution Flow</title>
+<meta name="description" content="Printable, presentation-ready documentation for ERP common services 01–22: database design, execution flow, dependencies, speaker notes and talk tracks.">
+<style>
+:root{--paper:#fbf8f1;--ink:#211d17;--muted:#796f60;--line:#e3d9c7;--accent:#93391f;--db:#8a3a22;--flow:#235b58;--note:#7a6428;--serif:Georgia,'Times New Roman',serif;--sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html{background:#e9e3d6}
+body{margin:0;font-family:var(--sans);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+a:hover{color:var(--accent)}
+.toolbar{position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:14px;padding:9px 18px;background:#211d17;color:#f3ecdd;font-size:12px}
+.toolbar .brand{font-family:var(--serif);font-size:15px;white-space:nowrap}
+.toolbar .brand span{color:#c9a27e}
+.toolbar nav{display:flex;gap:2px;overflow:auto;scrollbar-width:none;flex:1}
+.toolbar nav::-webkit-scrollbar{display:none}
+.toolbar nav a{padding:4px 7px;border-radius:3px;white-space:nowrap;color:#d9d0c0}
+.toolbar nav a:hover{background:rgba(255,255,255,.09);color:#fff}
+.toolbar button{margin-left:auto;border:1px solid #8c7c62;background:transparent;color:#f3ecdd;padding:5px 12px;border-radius:99px;font:inherit;font-size:11.5px;letter-spacing:.04em;cursor:pointer}
+.toolbar button:hover{background:#f3ecdd;color:#211d17}
+.sheet{position:relative;width:1040px;max-width:calc(100% - 28px);margin:26px auto;background:var(--paper);padding:42px 50px 34px;border:1px solid rgba(120,105,80,.16);box-shadow:0 18px 46px rgba(50,38,22,.14);font-size:16px}
+.sheet-foot{display:flex;justify-content:space-between;gap:12px;margin-top:15px;padding-top:8px;border-top:1px solid var(--line);font-size:.6em;color:var(--muted);letter-spacing:.03em}
+.sheet-foot a{text-decoration:underline;text-underline-offset:2px}
+.kicker{font-size:.62em;letter-spacing:.19em;text-transform:uppercase;color:var(--muted);margin:0 0 7px;font-weight:700}
+/* cover */
+.cover{display:flex;flex-direction:column}
+.cover-head{border-top:3px solid var(--ink);padding-top:18px}
+.cover h1{font-family:var(--serif);font-weight:400;font-size:3.2em;line-height:1.02;margin:0;letter-spacing:-.015em}
+.cover h1 em{display:block;font-style:italic;font-size:.53em;line-height:1.18;color:var(--accent);margin-top:8px;letter-spacing:0}
+.deck{font-size:.94em;line-height:1.6;color:#3d362c;max-width:67ch;margin:14px 0 0}
+.cover-meta{display:grid;grid-template-columns:repeat(4,1fr);border-top:2px solid var(--ink);border-bottom:1px solid var(--line);margin:20px 0 0;padding:9px 0 10px;gap:14px}
+.cover-meta div{font-size:.62em;line-height:1.5;color:var(--muted)}
+.cover-meta b{display:block;font-size:.92em;letter-spacing:.13em;text-transform:uppercase;color:var(--ink);margin-bottom:2px}
+.cover-body{display:grid;grid-template-columns:1.5fr .78fr;gap:30px;margin-top:18px;align-items:start}
+.cover-list{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
+.c-item{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:.74em;line-height:1.35}
+.c-item:hover{border-bottom-color:var(--accent)}
+.c-no{font-family:var(--mono);font-size:.9em;color:var(--accent);font-weight:700}
+.c-name b{display:block;font-weight:600;color:var(--ink)}
+.c-name em{display:block;font-style:normal;color:var(--muted);font-size:.9em;margin-top:1px}
+.c-db{font-size:.82em;color:var(--muted);white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:1px 6px}
+.cover-side .stat-grid{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid var(--ink);border-left:1px solid var(--line)}
+.cover-side .stat{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 9px}
+.cover-side .stat b{display:block;font-family:var(--serif);font-size:1.7em;font-weight:400;line-height:1}
+.cover-side .stat span{font-size:.58em;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.howto{margin-top:14px;font-size:.68em;line-height:1.5}
+.howto h3{font-size:.78em;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}
+.howto ol{margin:0;padding-left:14px}
+.howto li{margin:0 0 5px;padding-left:2px}
+.howto b{color:var(--ink)}
+.printnote{margin-top:16px;border:1px dashed var(--line);padding:8px 10px;font-size:.58em;color:var(--muted);line-height:1.5}
+.printnote b{color:var(--accent);text-transform:uppercase;letter-spacing:.1em;font-size:.9em}
+/* map */
+.map-head h2{font-family:var(--serif);font-weight:400;font-size:2.5em;line-height:1.08;margin:0 0 5px}
+.map-head .lede{font-size:.9em;color:#3d362c;max-width:78ch;margin:6px 0 0}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:15px 0 13px}
+.lane{border:1px solid var(--line);border-top:2px solid var(--ink);padding:8px 10px 9px;background:rgba(255,255,255,.22)}
+.lane-h{display:flex;align-items:baseline;gap:7px}
+.lane-h .tag{font-family:var(--mono);font-size:.62em;color:var(--accent);font-weight:700}
+.lane-h b{font-family:var(--serif);font-size:1em;font-weight:400}
+.lane-h em{margin-left:auto;font-style:normal;font-family:var(--mono);font-size:.6em;color:var(--muted)}
+.lane p{font-size:.64em;color:var(--muted);line-height:1.45;margin:3px 0 5px}
+.chips{display:flex;flex-wrap:wrap;gap:3px}
+.chips a,.chips span{font-size:.6em;border:1px solid var(--line);border-radius:2px;padding:1px 5px;color:var(--ink);background:var(--paper);white-space:nowrap}
+.chips a:hover{border-color:var(--accent);color:var(--accent)}
+.path{margin:0 0 12px;border:1px solid var(--line);background:rgba(255,255,255,.28);padding:9px 10px}
+.path-h{display:flex;justify-content:space-between;font-size:.58em;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.path-row{display:flex;align-items:stretch;gap:0}
+.path-node{flex:1;text-align:center;padding:5px 4px;border:1px solid var(--line);background:var(--paper);min-width:0}
+.path-node b{display:block;font-size:.64em;line-height:1.2}
+.path-node span{display:block;font-size:.54em;color:var(--muted);line-height:1.3;margin-top:2px}
+.path-node.hot{border-color:var(--flow);box-shadow:inset 0 2px 0 var(--flow)}
+.path-arrow{display:flex;align-items:center;color:var(--accent);font-size:.7em;padding:0 3px}
+.map-bottom{display:grid;grid-template-columns:1fr 1.35fr;gap:16px;align-items:start}
+.rulebox{border-top:2px solid var(--ink);padding-top:8px}
+.rulebox h3{font-size:.6em;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:0 0 5px}
+.rulebox p{font-size:.72em;line-height:1.55;margin:0 0 6px}
+.rulebox .big{font-family:var(--serif);font-size:1.05em;line-height:1.35;color:var(--ink)}
+.map-speech{border:1px solid var(--line);border-left:3px solid var(--note);padding:9px 11px;background:rgba(255,255,255,.28)}
+.map-speech .speech-h{margin-bottom:4px}
+/* service */
+.service{display:flex;flex-direction:column}
+.svc-head{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:start;border-bottom:2px solid var(--ink);padding-bottom:11px}
+.svc-no{font-family:var(--serif);font-size:3.15em;line-height:.82;color:var(--accent);min-width:1.15em;letter-spacing:-.02em}
+.svc-title .kicker{margin-bottom:4px}
+.svc-title h2{font-family:var(--serif);font-weight:400;font-size:2.1em;line-height:1.05;margin:0;letter-spacing:-.01em}
+.svc-title h2 em{display:block;font-style:italic;font-size:.5em;color:var(--muted);margin-top:3px;letter-spacing:0}
+.role{font-size:.82em;line-height:1.55;margin:7px 0 0;max-width:72ch}
+.pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.pills span{font-size:.58em;border:1px solid var(--line);border-radius:99px;padding:1px 7px;color:var(--muted);white-space:nowrap}
+.pills b{color:var(--accent);font-size:.88em;letter-spacing:.07em;text-transform:uppercase;margin-right:4px}
+.sheet-tag{font-family:var(--mono);font-size:.58em;color:var(--muted);letter-spacing:.08em;white-space:nowrap;padding-top:2px}
+.sheet-tag span{color:var(--line)}
+.svc-body{display:grid;grid-template-columns:minmax(0,34fr) minmax(0,66fr);gap:18px;padding-top:12px}
+.pane{min-width:0}
+.pane-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px solid var(--c);padding-bottom:4px;margin-bottom:8px}
+.pane-h h3{font-family:var(--sans);font-size:.64em;letter-spacing:.16em;text-transform:uppercase;color:var(--c);margin:0}
+.pane-h span{font-size:.56em;color:var(--muted);font-style:italic;white-space:nowrap}
+.pane-db{--c:var(--db)}
+.pane-flow{--c:var(--flow)}
+.tbl{border:1px solid var(--line);border-left:3px solid var(--db);padding:7px 8px 8px;margin-bottom:8px;background:rgba(255,255,255,.18)}
+.tbl-h{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.tbl-h b{font-family:var(--mono);font-size:.7em;color:var(--db);line-height:1.25}
+.tbl-h span{font-size:.54em;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);text-align:right;line-height:1.3}
+.tbl p{font-size:.63em;line-height:1.45;color:var(--muted);margin:3px 0 4px}
+.cols{display:grid;gap:0 10px}
+.tbl.detail .cols{grid-template-columns:minmax(0,1fr)}
+.tbl.map .cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.col{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:5px;row-gap:0;font-size:.6em;line-height:1.6;padding:1px 0;border-bottom:1px dotted var(--line);min-width:0}
+.col span{font-family:var(--mono);font-weight:600;overflow-wrap:anywhere}
+.col em{font-style:normal;color:var(--muted);font-size:.9em;white-space:nowrap;font-family:var(--mono);margin-left:auto}
+.col i{font-style:normal;font-family:var(--mono);font-size:.85em;color:var(--ink);background:#efe8d8;border-radius:3px;padding:0 4px;white-space:nowrap;flex:0 0 auto}
+.col.pk span::after{content:' PK';color:var(--db);font-size:.8em;letter-spacing:.03em}
+.col.fk span::after{content:' FK';color:var(--flow);font-size:.8em;letter-spacing:.03em}
+.keys{font-family:var(--mono);font-size:.54em;line-height:1.5;color:var(--db);margin-top:4px;border-top:1px dashed var(--line);padding-top:3px;overflow-wrap:anywhere}
+.keybox{border:1px solid var(--line);border-left:3px solid var(--db);padding:7px 8px;margin-bottom:8px;background:rgba(255,255,255,.18)}
+.keybox span{display:block;font-size:.54em;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.keybox code{font-family:var(--mono);font-size:.58em;line-height:1.5;color:var(--db);overflow-wrap:anywhere}
+.facts{display:grid;grid-template-columns:1fr;gap:0}
+.facts div{display:flex;justify-content:space-between;gap:6px;font-size:.6em;line-height:1.5;padding:1px 0;border-bottom:1px dotted var(--line)}
+.facts b{font-family:var(--mono);font-weight:600;white-space:nowrap}
+.facts span{color:var(--muted);text-align:right}
+.steps{list-style:none;margin:0;padding:0;position:relative}
+.steps::before{content:'';position:absolute;left:9px;top:8px;bottom:8px;width:1px;background:var(--line)}
+.steps li{display:grid;grid-template-columns:20px 1fr;gap:7px;position:relative;padding:0 0 6px}
+.steps li:last-child{padding-bottom:0}
+.num{width:19px;height:19px;border-radius:50%;border:1.2px solid var(--flow);background:var(--paper);color:var(--flow);font-family:var(--mono);font-size:.54em;font-weight:700;display:flex;align-items:center;justify-content:center;position:relative;z-index:1;margin-top:1px}
+.step b{display:block;font-size:.72em;line-height:1.35;color:var(--flow);letter-spacing:.01em}
+.step span{display:block;font-size:.64em;line-height:1.45;color:#4a4236;margin-top:1px}
+.svc-notes{margin-top:13px;border-top:2px solid var(--ink);padding-top:9px}
+.notes-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.note-block b{display:block;font-size:.55em;letter-spacing:.15em;text-transform:uppercase;color:var(--accent);margin-bottom:2px}
+.note-block p{font-size:.69em;line-height:1.5;margin:0;color:#3d362c}
+.speech{margin-top:8px;border:1px solid var(--line);border-left:3px solid var(--note);padding:7px 9px 8px;background:rgba(255,255,255,.3)}
+.speech-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:2px}
+.speech-h b{font-size:.58em;letter-spacing:.15em;text-transform:uppercase;color:var(--note)}
+.speech-h span{font-size:.54em;color:var(--muted);font-style:italic}
+.speech p{font-size:.7em;line-height:1.55;margin:0;color:#332d24}
+.bottomline{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
+.bottomline p{font-size:.67em;line-height:1.45;margin:0}
+.bottomline b{display:block;font-size:.82em;letter-spacing:.13em;text-transform:uppercase;margin-bottom:1px}
+.keyline b{color:var(--flow)}
+.watch b{color:var(--accent)}
+/* responsive screen */
+@media(max-width:860px){
+ .sheet{padding:26px 20px 24px}
+ .cover-body,.map-bottom{grid-template-columns:1fr}
+ .cover-list{grid-template-columns:1fr}
+ .cover-meta{grid-template-columns:1fr 1fr}
+ .svc-body{grid-template-columns:1fr}
+ .svc-head{grid-template-columns:auto 1fr}
+ .sheet-tag{display:none}
+ .lanes{grid-template-columns:1fr}
+ .path-row{flex-wrap:wrap;gap:4px}
+ .path-node{flex:1 1 28%}
+ .path-arrow{display:none}
+}
+/* print */
+@media print{
+ @page{size:A4 portrait;margin:10mm 9mm 9mm}
+ html,body{background:#fff!important}
+ body{font-size:9.4pt;line-height:1.45}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .no-print{display:none!important}
+ a{color:inherit;text-decoration:none}
+ .sheet{width:auto;max-width:none;margin:0;padding:0;background:#fff;border:0;box-shadow:none;border-radius:0;break-after:page;page-break-after:always;font-size:9.4pt}
+ .sheet:last-of-type{break-after:auto;page-break-after:auto}
+ .sheet-foot{margin-top:7pt;padding-top:4pt;font-size:5.6pt}
+ .kicker{font-size:6pt;margin-bottom:3pt}
+ .cover-head{padding-top:9pt}
+ .cover h1{font-size:27pt}
+ .cover h1 em{font-size:13pt;margin-top:4pt}
+ .deck{font-size:8.4pt;margin-top:7pt}
+ .cover-meta{margin-top:10pt;padding:5pt 0;gap:8pt}
+ .cover-meta div{font-size:5.8pt}
+ .cover-body{margin-top:10pt;gap:18pt}
+ .c-item{font-size:6.8pt;padding:3.5pt 0}
+ .c-name em{font-size:5.8pt}
+ .c-db{font-size:5.4pt}
+ .cover-side .stat{padding:5pt 6pt}
+ .cover-side .stat b{font-size:15pt}
+ .cover-side .stat span{font-size:4.8pt}
+ .howto{font-size:6.1pt;margin-top:8pt}
+ .howto h3{font-size:5.6pt}
+ .printnote{font-size:5.2pt;padding:5pt 6pt;margin-top:8pt}
+ .map-head h2{font-size:21pt}
+ .map-head .lede{font-size:8pt}
+ .lanes{gap:5pt;margin:8pt 0 7pt}
+ .lane{padding:5pt 6pt 5.5pt}
+ .lane-h b{font-size:8.5pt}
+ .lane p{font-size:5.7pt;margin:2pt 0 3pt}
+ .lane-h .tag,.lane-h em{font-size:5.3pt}
+ .chips a,.chips span{font-size:5.2pt;padding:1pt 3pt}
+ .path{padding:5pt 6pt;margin-bottom:7pt}
+ .path-h{font-size:5pt;margin-bottom:4pt}
+ .path-node{padding:3pt 2pt}
+ .path-node b{font-size:5.6pt}
+ .path-node span{font-size:4.7pt}
+ .path-arrow{font-size:6pt;padding:0 1.5pt}
+ .map-bottom{gap:10pt}
+ .rulebox h3{font-size:5.2pt}
+ .rulebox p{font-size:6.3pt}
+ .rulebox .big{font-size:9pt}
+ .map-speech{padding:5pt 7pt}
+ .svc-head{gap:8pt;padding-bottom:6pt}
+ .svc-no{font-size:26pt}
+ .svc-title h2{font-size:17pt}
+ .svc-title h2 em{font-size:8.5pt}
+ .role{font-size:7.4pt;margin-top:4pt}
+ .pills{gap:2.5pt;margin-top:4pt}
+ .pills span{font-size:5pt;padding:.5pt 4pt}
+ .sheet-tag{font-size:5.2pt}
+ .svc-body{gap:9pt;padding-top:6pt;grid-template-columns:minmax(0,34fr) minmax(0,66fr)}
+ .pane-h{padding-bottom:2pt;margin-bottom:5pt}
+ .pane-h h3{font-size:5.5pt}
+ .pane-h span{font-size:4.8pt}
+ .tbl{padding:3.5pt 4.5pt 4pt;margin-bottom:4pt}
+ .tbl-h b{font-size:6.1pt}
+ .tbl-h span{font-size:4.6pt}
+ .tbl p{font-size:5.4pt;margin:1.5pt 0 2.5pt;line-height:1.4}
+ .col{font-size:5.15pt;line-height:1.4;padding:.15pt 0}
+ .col em{font-size:4.7pt}
+ .col i{font-size:4.35pt;max-width:100%;padding:0 2pt}
+ .tbl-h{padding-bottom:2pt}
+ .tbl p{margin:2pt 0 3pt}
+ .tbl p,.keys{font-size:5pt}
+ .keys{padding:2.5pt 4pt;margin-top:2.5pt}
+ .keys{font-size:4.7pt;margin-top:2pt;padding-top:2pt;line-height:1.45}
+ .keybox{padding:4pt 4.5pt;margin-bottom:4pt}
+ .keybox span{font-size:4.6pt}
+ .keybox code{font-size:5pt}
+ .facts div{font-size:5.4pt;line-height:1.45;padding:.2pt 0}
+ .steps::before{left:8.5px}
+ .steps li{grid-template-columns:18px 1fr;gap:5pt;padding-bottom:3.2pt}
+ .num{width:17px;height:17px;font-size:4.7pt;border-width:1px}
+ .step b{font-size:6.6pt;line-height:1.3}
+ .step span{font-size:5.9pt;line-height:1.4;margin-top:.3pt}
+ .svc-notes{margin-top:7pt;padding-top:5pt}
+ .notes-grid{gap:10pt}
+ .note-block b{font-size:4.8pt}
+ .note-block p{font-size:6.2pt;line-height:1.45}
+ .speech{margin-top:4pt;padding:4pt 6pt 5pt}
+ .speech-h b{font-size:5.1pt}
+ .speech-h span{font-size:4.7pt}
+ .speech p{font-size:6.3pt;line-height:1.5}
+ .bottomline{gap:10pt;margin-top:4pt}
+ .bottomline p{font-size:6.1pt;line-height:1.4}
+ .bottomline b{font-size:5.2pt}
+}
+
+.stats4{display:grid;grid-template-columns:repeat(4,1fr);border-top:2px solid var(--ink);border-left:1px solid var(--line);margin:0 0 12px}
+.stats4 div{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:7px 9px}
+.stats4 b{display:block;font-family:var(--serif);font-size:1.55em;font-weight:400;line-height:1.05}
+.stats4 span{font-size:.55em;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);line-height:1.35;display:block;margin-top:2px}
+@media print{
+ .stats4{margin:0 0 7pt}
+ .stats4 div{padding:4pt 5pt}
+ .stats4 b{font-size:14pt}
+ .stats4 span{font-size:4.7pt}
+}
+</style>
+<style>
+.cmap{border:1px solid var(--line);border-left:3px solid var(--db);padding:6px 8px;margin-bottom:8px;background:rgba(255,255,255,.18)}
+.cmap-row{padding:4px 0;border-bottom:1px dotted var(--line)}
+.cmap-row:last-child{border-bottom:0;padding-bottom:2px}
+.cmap-h{display:flex;align-items:baseline;justify-content:space-between;gap:5px}
+.cmap-h b{font-family:var(--mono);font-size:.64em;color:var(--db);line-height:1.25}
+.cmap-h span{font-size:.5em;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.cmap-cols{font-family:var(--mono);font-size:.58em;line-height:1.55;margin-top:2px;overflow-wrap:anywhere}
+.cmap-cols b{font-weight:600}
+.cmap-cols b.pk::after{content:' PK';color:var(--db);font-size:.8em}
+.cmap-cols b.fk::after{content:' FK';color:var(--flow);font-size:.8em}
+.cmap-keys{font-family:var(--mono);font-size:.52em;line-height:1.45;color:var(--db);margin-top:1px;overflow-wrap:anywhere}
+.rel{border:1px dashed var(--line);padding:5px 7px;margin-bottom:6px;font-family:var(--mono);font-size:.52em;line-height:1.65;color:var(--muted)}
+.rel b{color:var(--ink);font-weight:600}
+.cmap-note{font-size:.54em;line-height:1.4;color:var(--muted);font-style:italic;margin:0 0 5px}
+@media print{
+ .cmap{padding:3.5pt 4.5pt;margin-bottom:4pt}
+ .cmap-row{padding:2.4pt 0}
+ .cmap-h b{font-size:6pt}
+ .cmap-h span{font-size:4.3pt}
+ .cmap-cols{font-size:5pt;line-height:1.45;margin-top:1pt}
+ .cmap-keys{font-size:4.4pt;line-height:1.4;margin-top:.5pt}
+ .rel{padding:2.5pt 4pt;margin-bottom:3pt;font-size:4.5pt;line-height:1.55}
+ .cmap-note{font-size:4.5pt;margin-bottom:2.5pt}
+}
+</style>
+<style>
+@media print{
+  .sheet{display:flex;flex-direction:column;min-height:276mm}
+  .sheet-foot{margin-top:auto}
+}
+</style>
+</head>
+<body>
+<div class="toolbar no-print">
+  <div class="brand">Common <span>1–22</span></div>
+  <nav><a href="#s01">01 Cache</a><a href="#s02">02 Idempotency</a><a href="#s03">03 Distributed Locking</a><a href="#s04">04 Background Jobs</a><a href="#s05">05 Scheduler</a><a href="#s06">06 Recurring</a><a href="#s07">07 Batch Operation</a><a href="#s08">08 Event Bus</a><a href="#s09">09 Message Broker</a><a href="#s10">10 Outbox</a><a href="#s11">11 Inbox</a><a href="#s12">12 Message Resolver</a><a href="#s13">13 Numbering</a><a href="#s14">14 Notification</a><a href="#s15">15 Saga</a><a href="#s16">16 Context</a><a href="#s17">17 Import</a><a href="#s18">18 Webhook</a><a href="#s19">19 Audit</a><a href="#s20">20 Configuration</a><a href="#s21">21 Storage</a><a href="#s22">22 Observability</a></nav>
+  <button onclick="window.print()">Print / Save PDF</button>
+</div>
+<section class="sheet cover" id="cover">
+  <header class="cover-head">
+    <p class="kicker">ERP platform · common services documentation pack</p>
+    <h1>Twenty-two common services.<em>Database design, execution flow and dependencies, one page each.</em></h1>
+    <p class="deck">A printable, presentation-ready walkthrough. Every sheet shows what the service persists on the left, the runtime path on the right, what it depends on, and the words to say underneath. Print it, walk it, hand it out.</p>
+  </header>
+
+  <div class="cover-meta">
+    <div><b>Stack</b>NestJS 11 · Prisma 7 · PostgreSQL · Redis · BullMQ</div>
+    <div><b>Scope</b>Common services 01–22 · cache through observability</div>
+    <div><b>Sheets</b>24 pages · one service per sheet · dependencies on every sheet</div>
+    <div><b>Print</b>A4 portrait · 100% scale · background graphics on</div>
+  </div>
+
+  <div class="cover-body">
+    <div>
+      <p class="kicker">Contents · click any service</p>
+      <div class="cover-list">
+  <a class="c-item" href="#s01">
+    <span class="c-no">01</span>
+    <span class="c-name"><b>Cache</b><em>disposable cache-aside</em></span>
+    <span class="c-db">no table</span>
+  </a>  <a class="c-item" href="#s02">
+    <span class="c-no">02</span>
+    <span class="c-name"><b>Idempotency</b><em>request dedupe + replay</em></span>
+    <span class="c-db">1 table</span>
+  </a>  <a class="c-item" href="#s03">
+    <span class="c-no">03</span>
+    <span class="c-name"><b>Distributed Locking</b><em>one-winner-now lease + durable ledger</em></span>
+    <span class="c-db">1 table</span>
+  </a>  <a class="c-item" href="#s04">
+    <span class="c-no">04</span>
+    <span class="c-name"><b>Background Jobs</b><em>own DB is the queue; Redis only the trigger</em></span>
+    <span class="c-db">3 tables</span>
+  </a>  <a class="c-item" href="#s05">
+    <span class="c-no">05</span>
+    <span class="c-name"><b>Scheduler</b><em>owns when; execution rides 04</em></span>
+    <span class="c-db">1 table</span>
+  </a>  <a class="c-item" href="#s06">
+    <span class="c-no">06</span>
+    <span class="c-name"><b>Recurring</b><em>series + occurrence history</em></span>
+    <span class="c-db">2 tables</span>
+  </a>  <a class="c-item" href="#s07">
+    <span class="c-no">07</span>
+    <span class="c-name"><b>Batch Operation</b><em>one op × many records, tracked</em></span>
+    <span class="c-db">2 tables</span>
+  </a>  <a class="c-item" href="#s08">
+    <span class="c-no">08</span>
+    <span class="c-name"><b>Event Bus</b><em>best-effort in-process emit only</em></span>
+    <span class="c-db">no table</span>
+  </a>  <a class="c-item" href="#s09">
+    <span class="c-no">09</span>
+    <span class="c-name"><b>Message Broker</b><em>transport only; routing picks the target</em></span>
+    <span class="c-db">no table</span>
+  </a>  <a class="c-item" href="#s10">
+    <span class="c-no">10</span>
+    <span class="c-name"><b>Outbox</b><em>durable event publication</em></span>
+    <span class="c-db">1 table</span>
+  </a>  <a class="c-item" href="#s11">
+    <span class="c-no">11</span>
+    <span class="c-name"><b>Inbox</b><em>consumer-side dedupe gate</em></span>
+    <span class="c-db">1 table</span>
+  </a>  <a class="c-item" href="#s12">
+    <span class="c-no">12</span>
+    <span class="c-name"><b>Message Resolver</b><em>code → localized, safe text</em></span>
+    <span class="c-db">2 tables</span>
+  </a>  <a class="c-item" href="#s13">
+    <span class="c-no">13</span>
+    <span class="c-name"><b>Numbering</b><em>atomic gap-safe business numbers</em></span>
+    <span class="c-db">3 tables</span>
+  </a>  <a class="c-item" href="#s14">
+    <span class="c-no">14</span>
+    <span class="c-name"><b>Notification</b><em>request → delivery, per channel</em></span>
+    <span class="c-db">7 tables</span>
+  </a>  <a class="c-item" href="#s15">
+    <span class="c-no">15</span>
+    <span class="c-name"><b>Saga</b><em>orchestrated long-running processes</em></span>
+    <span class="c-db">5 tables</span>
+  </a>  <a class="c-item" href="#s16">
+    <span class="c-no">16</span>
+    <span class="c-name"><b>Context</b><em>CLS tenancy boundary + replica port</em></span>
+    <span class="c-db">no table</span>
+  </a>  <a class="c-item" href="#s17">
+    <span class="c-no">17</span>
+    <span class="c-name"><b>Import</b><em>bulk import pipeline, stage-locked</em></span>
+    <span class="c-db">2 tables</span>
+  </a>  <a class="c-item" href="#s18">
+    <span class="c-no">18</span>
+    <span class="c-name"><b>Webhook</b><em>signed outbound + idempotent inbound</em></span>
+    <span class="c-db">2 tables</span>
+  </a>  <a class="c-item" href="#s19">
+    <span class="c-no">19</span>
+    <span class="c-name"><b>Audit</b><em>same-transaction redacted trail</em></span>
+    <span class="c-db">1 table</span>
+  </a>  <a class="c-item" href="#s20">
+    <span class="c-no">20</span>
+    <span class="c-name"><b>Configuration</b><em>per-company settings resolution</em></span>
+    <span class="c-db">1 table</span>
+  </a>  <a class="c-item" href="#s21">
+    <span class="c-no">21</span>
+    <span class="c-name"><b>Storage</b><em>private S3 presigning</em></span>
+    <span class="c-db">1 table</span>
+  </a>  <a class="c-item" href="#s22">
+    <span class="c-no">22</span>
+    <span class="c-name"><b>Observability</b><em>logger / metrics / health seams</em></span>
+    <span class="c-db">no table</span>
+  </a></div>
+    </div>
+    <aside class="cover-side">
+      <div class="stat-grid">
+        <div class="stat"><b>22</b><span>services</span></div>
+        <div class="stat"><b>36</b><span>tables</span></div>
+        <div class="stat"><b>5</b><span>stateless</span></div>
+        <div class="stat"><b>1</b><span>rule set</span></div>
+      </div>
+      <div class="howto">
+        <h3>How to read a sheet</h3>
+        <ol>
+          <li><b>DB design</b> — what persists, which columns carry identity, which indexes carry the runtime.</li>
+          <li><b>Execution flow</b> — one numbered hop per runtime call; the line under it is the reason.</li>
+          <li><b>Dependencies</b> — what the service leans on, ports only.</li>
+          <li><b>Speaker notes</b> — description, short note, a 60-second talk track, key line and watch-out.</li>
+        </ol>
+      </div>
+      <div class="printnote"><b>Before printing</b><br>A4 portrait · margins default · scale 100% · enable background graphics. Each service starts on a fresh sheet, so it can be handed out one at a time.</div>
+    </aside>
+  </div>
+  <footer class="sheet-foot"><span>ERP platform · common services 01–22</span><span>Sheet 1 / 24</span></footer>
+</section>
+<section class="sheet overview" id="map">
+  <header class="map-head">
+    <p class="kicker">The map · how 01–22 fit together</p>
+    <h2>One request, four jobs — and a platform under them.</h2>
+    <p class="lede">These services are not a sequence. They are four jobs wrapped around one business transaction, plus the platform seams every job leans on: protect the request, trigger the deferred work, execute it once, move the fact, speak to people — while context, settings, audit, storage and observability carry the rest.</p>
+  </header>
+
+  <div class="lanes">
+    <div class="lane">
+      <div class="lane-h"><span class="tag">A</span><b>Protect the request</b><em>before business logic</em></div>
+      <p>Duplicates and concurrent owners are settled before a use case runs.</p>
+      <div class="chips"><a href="#s02">02 Idempotency</a><a href="#s03">03 Lock</a></div>
+    </div>
+    <div class="lane">
+      <div class="lane-h"><span class="tag">B</span><b>Trigger deferred work</b><em>one idempotent job each</em></div>
+      <p>Schedules, series, batch rows, import stages, deliveries and dispatches — every one is a job in 04.</p>
+      <div class="chips"><a href="#s05">05 Scheduler</a><a href="#s06">06 Recurring</a><a href="#s07">07 Batch</a><a href="#s17">17 Import</a><a href="#s18">18 Webhook</a><a href="#s14">14 Notification</a></div>
+    </div>
+    <div class="lane">
+      <div class="lane-h"><span class="tag">C</span><b>Execute</b><em>exactly once</em></div>
+      <p>Own Postgres is the queue; workers claim, run, retry and park. Inside the business tx: numbers and audit.</p>
+      <div class="chips"><a href="#s04">04 Background Jobs</a><a href="#s13">13 Numbering</a><a href="#s19">19 Audit</a></div>
+    </div>
+    <div class="lane">
+      <div class="lane-h"><span class="tag">D</span><b>Move the fact</b><em>after commit</em></div>
+      <p>At-least-once delivery, consumer dedupe, compensation for long work.</p>
+      <div class="chips"><a href="#s08">08 Event Bus</a><a href="#s10">10 Outbox</a><a href="#s09">09 Broker</a><a href="#s11">11 Inbox</a><a href="#s15">15 Saga</a></div>
+    </div>
+    <div class="lane">
+      <div class="lane-h"><span class="tag">E</span><b>Speak to people</b><em>at the edge</em></div>
+      <p>Stable codes into localized words, then per-channel delivery.</p>
+      <div class="chips"><a href="#s12">12 Resolver</a><a href="#s14">14 Notification</a></div>
+    </div>
+    <div class="lane">
+      <div class="lane-h"><span class="tag">F</span><b>Carry the platform</b><em>every hop</em></div>
+      <p>Tenancy from CLS, settings per company, objects in storage, seams for logs and metrics.</p>
+      <div class="chips"><a href="#s16">16 Context</a><a href="#s20">20 Configuration</a><a href="#s21">21 Storage</a><a href="#s22">22 Observability</a></div>
+    </div>
+  </div>
+
+  <div class="path">
+    <div class="path-h"><span>Happy path · a client creates a document</span><span>read path adds 01 · responses add 12</span></div>
+    <div class="path-row">
+      <div class="path-node"><b>Client</b><span>retry-safe</span></div><span class="path-arrow">→</span>
+      <div class="path-node"><b>02</b><span>idempotency</span></div><span class="path-arrow">→</span>
+      <div class="path-node"><b>16</b><span>context</span></div><span class="path-arrow">→</span>
+      <div class="path-node"><b>Business tx</b><span>+ 13 · 19 · 10</span></div><span class="path-arrow">→</span>
+      <div class="path-node"><b>04</b><span>jobs</span></div><span class="path-arrow">→</span>
+      <div class="path-node"><b>09</b><span>broker</span></div><span class="path-arrow">→</span>
+      <div class="path-node"><b>11</b><span>inbox</span></div><span class="path-arrow">→</span>
+      <div class="path-node"><b>15</b><span>saga</span></div><span class="path-arrow">→</span>
+      <div class="path-node hot"><b>14</b><span>notify</span></div>
+    </div>
+  </div>
+
+  <div class="map-bottom">
+    <div class="rulebox">
+      <h3>The one rule</h3>
+      <p class="big">The database owns the fact. Everything asynchronous is at-least-once with an idempotent consumer — and every deferred step is one idempotent job in 04 · Background Jobs.</p>
+      <p><b>Reads</b> fall through cache to the repository. <b>Writes</b> commit state, audit and outbox together. <b>Reactions</b> enter through the inbox and leave through the outbox. <b>Long work</b> is a saga with compensation, never a distributed transaction.</p>
+    </div>
+    <div class="map-speech">
+      <div class="speech-h"><b>Opening · 90 seconds</b><span>say this before sheet 03</span></div>
+      <p>These twenty-two services are four jobs over one transaction, plus the platform under them. First we protect the request: idempotency stops duplicates, the lock settles concurrent owners. Then we trigger whatever must happen later: scheduler wake-ups, recurring occurrences, batch rows, import stages, webhook deliveries, notification dispatch — each is one idempotent job for Background Jobs, whose own database is the queue. Inside the business transaction we number the document, audit it, and write its outbox row. After commit the fact moves: broker, inbox, and for long processes the saga with compensation. Finally we speak: the resolver turns codes into localized words, notifications deliver per channel. Under everything, context carries tenancy, configuration carries settings, storage carries objects, and observability holds the seams. One rule runs the whole design: the database owns truth, every async hop is at-least-once, and every deferred step is an idempotent job in 04.</p>
+    </div>
+  </div>
+  <footer class="sheet-foot"><span>How the twenty-two connect · map and opening</span><span>36 tables across 22 services</span><span>Sheet 2 / 24</span></footer>
+</section>
+
+<section class="sheet service" id="s01">
+  <header class="svc-head">
+    <div class="svc-no">01</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 01 of 22</p>
+      <h2>Cache<em>disposable cache-aside</em></h2>
+      <p class="role">A fast, disposable read layer over Redis. It may be briefly wrong; PostgreSQL is never wrong.</p>
+      <div class="pills"><span><b>DB</b>none · Redis</span><span><b>Port</b>CachePort</span><span><b>Failure</b>fail-open</span><span><b>Depends on</b>16 · Context (tenant/company key) · 22 · Observability (health).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 03 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>keyspace, not tables</span></div>
+      <div class="keybox"><span>Redis key shape</span><code>cache:v1:{tenant}:{company}:{namespace}:{resource}:{variant}</code></div><div class="tbl none"><div class="tbl-h"><b>No table — by design</b><span>Redis only</span></div><p>PostgreSQL stays authoritative. Redis holds read models only; the app stays correct when the cache is disabled.</p><div class="facts"><div><b>Lookups</b><span>5 min TTL</span></div><div><b>Lists and pages</b><span>short TTL, or no cache</span></div><div><b>Permissions and config</b><span>short + explicit delete</span></div><div><b>Negative (not found)</b><span>≤ 10 seconds</span></div><div><b>Max value</b><span>1 MiB</span></div><div><b>Key version</b><span>v1 — bump to invalidate</span></div><div><b>Invalidation</b><span>delete after commit, by explicit key</span></div></div></div>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>buildKey()</b><span>Tenant, company, namespace, resource and variant come from RequestContext. Never hand-write a key.</span></div></li><li><div class="num">02</div><div class="step"><b>get()</b><span>HIT returns the cached view. Redis down or corrupt JSON is treated as MISS.</span></div></li><li><div class="num">03</div><div class="step"><b>MISS → repository</b><span>The database answers, then set(key, view, ttl).</span></div></li><li><div class="num">04</div><div class="step"><b>set / delete</b><span>Best effort. A failed cache write is logged and never rolls back a transaction.</span></div></li><li><div class="num">05</div><div class="step"><b>Write path</b><span>Business save + outbox event commit in one transaction. The cache is untouched inside it.</span></div></li><li><div class="num">06</div><div class="step"><b>Invalidate after commit</b><span>The EntityChanged consumer deletes the key. Never delete inside the transaction.</span></div></li><li><div class="num">07</div><div class="step"><b>Failure policy</b><span>Fail-open: a cache error becomes a MISS or a no-op. Cache never decides correctness.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A read-through cache for views and lookups; the database remains the source of truth.</p></div>
+      <div class="note-block"><b>Short note</b><p>No table by design. TTL is only a safety net; deletion after commit is the real invalidation.</p></div><div class="note-block"><b>Dependencies</b><p>16 · Context (tenant/company key) · 22 · Observability (health).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Cache is where we buy speed, not truth. Every read starts with a key we build from the request identity: tenant, company, namespace, resource and variant. If Redis has it, we return it. If it does not, or Redis is down, we read the repository and try to fill it back. On writes we never touch the cache inside the transaction. The business write and its outbox event commit together, and the consumer deletes the key afterwards. That keeps the rule simple: the cache may be stale for a moment, but the database is never wrong. If Redis disappears entirely, the system gets slower; it does not become incorrect.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Cache buys speed, not truth.</p>
+      <p class="watch"><b>Watch out</b>No locks, no dedupe, no secrets. Invalidate by explicit key — never with KEYS or SCAN.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="01-cache.html">01-cache.html</a></span><span>Sheet 3 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s02">
+  <header class="svc-head">
+    <div class="svc-no">02</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 02 of 22</p>
+      <h2>Idempotency<em>request deduplication and replay</em></h2>
+      <p class="role">One execution per idempotency key; repeats replay the stored result. Postgres owns the claim, Redis only speeds replays.</p>
+      <div class="pills"><span><b>DB</b>1 table</span><span><b>Port</b>IdempotencyPort</span><span><b>Failure</b>409 · 400</span><span><b>Depends on</b>01 · Cache (replay cache) · 16 · Context (tenant scope).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 04 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>1 claim ledger</span></div>
+      <article class="tbl detail">
+    <div class="tbl-h"><b>idempotency_keys</b><span>claim ledger</span></div>
+    <p>One row per (tenant, company, scope, key). The first call claims it; repeats read the stored result.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="k_8f2c91aa">k_8f2c91aa</i></div><div class="col "><span>tenant_id</span><em>varchar(100)</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>varchar(100)</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>scope</span><em>varchar(200)</em><i title="sales.order.create">sales.order.create</i></div><div class="col "><span>idempotency_key</span><em>varchar(500)</em><i title="idem_9f31cd">idem_9f31cd</i></div><div class="col "><span>request_hash</span><em>varchar(128)</em><i title="a3f9c41d">a3f9c41d</i></div><div class="col "><span>status</span><em>enum</em><i title="COMPLETED">COMPLETED</i></div><div class="col "><span>claim_token</span><em>uuid</em><i title="c7t0k3n1">c7t0k3n1</i></div><div class="col "><span>version</span><em>int</em><i title="1">1</i></div><div class="col "><span>result_json</span><em>jsonb</em><i title="{orderId:o_77}">{orderId:o_77}</i></div><div class="col "><span>claimed_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col "><span>attempt_count</span><em>int</em><i title="1">1</i></div><div class="col "><span>max_attempts</span><em>int</em><i title="5">5</i></div><div class="col "><span>lease_until</span><em>timestamptz</em><i title="2026-10-04T09:05:00.000Z">2026-10-04</i></div><div class="col "><span>completed_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col "><span>last_error</span><em>text</em><i title="—">—</i></div><div class="col "><span>expires_at</span><em>timestamptz</em><i title="2026-10-05T09:00:00.000Z">2026-10-05</i></div><div class="col "><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col "><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div></div>
+    <div class="keys">UQ(tenant_id, company_id, scope, idempotency_key) · IX(tenant_id, company_id) · IX(status, lease_until) · IX(expires_at) · no FK — a claim is independent of the aggregate it protects</div>
+  </article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>Client retries</b><span>The same Idempotency-Key arrives again; scope names the one operation it belongs to.</span></div></li><li><div class="num">02</div><div class="step"><b>reserve fast path</b><span>Redis result key first. A HIT returns REPLAY and runs nothing.</span></div></li><li><div class="num">03</div><div class="step"><b>Claim in Postgres</b><span>INSERT-as-claim on the unique identity. The winner gets ACQUIRED and a claim_token.</span></div></li><li><div class="num">04</div><div class="step"><b>Collisions</b><span>A live lease returns BUSY (409); a different request_hash returns KEY_MISMATCH (400).</span></div></li><li><div class="num">05</div><div class="step"><b>Execute once</b><span>Only ACQUIRED reaches the use case. The token fences the settle.</span></div></li><li><div class="num">06</div><div class="step"><b>complete</b><span>CAS on id + token + version stores COMPLETED and result_json; mirror the result to Redis.</span></div></li><li><div class="num">07</div><div class="step"><b>fail</b><span>CAS release plus Redis eviction, so the next retry starts clean instead of replaying an error.</span></div></li><li><div class="num">08</div><div class="step"><b>Hourly reconciler</b><span>Reclaims expired leases while attempts remain. Past max_attempts it parks the claim; expired rows are deleted.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A Postgres claim ledger wrapped around any retryable operation; first call runs, repeats replay.</p></div>
+      <div class="note-block"><b>Short note</b><p>Postgres owns the claim; Redis only caches completed results. The unique key is the concurrency control.</p></div><div class="note-block"><b>Dependencies</b><p>01 · Cache (replay cache) · 16 · Context (tenant scope).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Idempotency answers the oldest client behaviour in the world: pressing the button twice. The caller sends a key that identifies one operation. We check Redis for a finished result first. If it is there, we replay it and run nothing. If not, we insert the claim in Postgres. The unique constraint is what makes concurrency safe, not a lock. The winner runs the work once. A second caller gets BUSY, and the same key with a different body gets KEY_MISMATCH. When the work finishes we store the result on the claim and mirror it to Redis. If it fails, we release the claim so the retry is clean. An hourly sweep reclaims expired leases.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>One key, one execution, one stored answer.</p>
+      <p class="watch"><b>Watch out</b>The key is per operation, never a business id. A stale claim must never settle.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="02-idempotency.html">02-idempotency.html</a></span><span>Sheet 4 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s03">
+  <header class="svc-head">
+    <div class="svc-no">03</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 03 of 22</p>
+      <h2>Distributed Lock<em>Redis-only mutual exclusion</em></h2>
+      <p class="role">Lease-based ownership of a resource across replicas. One winner now, never a waiting queue.</p>
+      <div class="pills"><span><b>DB</b>1 ledger</span><span><b>Port</b>DistributedLockPort</span><span><b>Failure</b>fail-closed</span><span><b>Depends on</b>22 · Observability (health). Never routed through 01 · Cache — fail-closed by design.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 05 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>1 durable ledger</span></div>
+      <article class="tbl detail">
+    <div class="tbl-h"><b>distributed_locks</b><span>lease ledger</span></div>
+    <p>Durable ledger of the Redis lease when LOCK_DURABLE is on. The lease itself is the lock.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="l_51ab04">l_51ab04</i></div><div class="col "><span>tenant_id</span><em>varchar(100)</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>varchar(100)</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>scope</span><em>varchar(200)</em><i title="numbering.invoice">numbering.invoice</i></div><div class="col "><span>resource</span><em>varchar(500)</em><i title="INV-2026">INV-2026</i></div><div class="col "><span>lock_key</span><em>varchar(1000)</em><i title="lock:t_001:c_BETA:numbering.invoice:INV-2026">lock:t_001:c_BETA:numbering.invoice:INV-2026</i></div><div class="col "><span>fencing_token</span><em>bigint</em><i title="3">3</i></div><div class="col "><span>owner_token</span><em>uuid</em><i title="o_9d33aa71">o_9d33aa71</i></div><div class="col "><span>lease_until</span><em>timestamptz</em><i title="2026-10-04T09:05:00.000Z">2026-10-04</i></div><div class="col "><span>acquired_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col "><span>renewed_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col "><span>status</span><em>enum</em><i title="IN_PROGRESS">IN_PROGRESS</i></div><div class="col "><span>version</span><em>int</em><i title="1">1</i></div><div class="col "><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col "><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div></div>
+    <div class="keys">UQ(tenant_id, company_id, scope, resource) · IX(lease_until) · IX(status, lease_until)</div>
+  </article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>acquire()</b><span>Lease bounds are validated. The call never waits and never blocks.</span></div></li><li><div class="num">02</div><div class="step"><b>SET NX PX</b><span>Key lock:{tenant}:{company}:{scope}:{resource}; the value is a random owner token.</span></div></li><li><div class="num">03</div><div class="step"><b>ACQUIRED / BUSY</b><span>The winner gets a ticket. BUSY returns retryAfterMs; the caller chooses 409, retry or queue.</span></div></li><li><div class="num">04</div><div class="step"><b>Critical section</b><span>Run the work. Long jobs renew every third of the lease.</span></div></li><li><div class="num">05</div><div class="step"><b>renew()</b><span>Lua compares the owner token, then PEXPIRE. A mismatch means LOST: stop immediately.</span></div></li><li><div class="num">06</div><div class="step"><b>release()</b><span>finally block: Lua compare-and-delete. A missing key already counts as released.</span></div></li><li><div class="num">07</div><div class="step"><b>Redis error</b><span>Throw. Never assume ownership; the lock fails closed.</span></div></li><li><div class="num">08</div><div class="step"><b>Durable ledger</b><span>Acquire and release CAS the row and move fencing_token; downstream rejects a stale owner.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A Redis lease with an owner token, plus an optional durable ledger and fencing token.</p></div>
+      <div class="note-block"><b>Short note</b><p>An expired lease is the release — crashes need no unlock. Lock is fail-closed; cache is fail-open.</p></div><div class="note-block"><b>Dependencies</b><p>22 · Observability (health). Never routed through 01 · Cache — fail-closed by design.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>The lock is not a boolean; it is a lease with an owner. We write the key with SET NX PX, so exactly one caller wins that window. The winner gets a ticket and runs the critical section. Everyone else gets BUSY with a retry hint, and we deliberately do not wait inside the service. Long jobs renew every third of the lease, using a Lua compare on the owner token. Release is compare-and-delete in a finally block. If the process dies, the lease simply expires; that is the release path. Redis errors fail closed: we reject the work rather than risk running it twice. The durable row adds a fencing token so a stale owner cannot write downstream.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>A lease, an owner token and a fencing token — never a boolean.</p>
+      <p class="watch"><b>Watch out</b>Never wait inside the service, and never route the lock through CachePort.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="03-locking.html">03-locking.html</a></span><span>Sheet 5 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s04">
+  <header class="svc-head">
+    <div class="svc-no">04</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 04 of 22</p>
+      <h2>Background Jobs<em>own DB is the queue; Redis only the trigger</em></h2>
+      <p class="role">The one separate background-work service. Producers hand over opaque, idempotent job requests; workers execute, retry and park; terminal failures land in a DLQ for operators.</p>
+      <div class="pills"><span><b>DB</b>3 tables (own Postgres)</span><span><b>Port</b>BackgroundJobsPort</span><span><b>Failure</b>retries → DLQ</span><span><b>Depends on</b>16 · Context (CLS restored in workers) · 22 · Observability (health). Every deferred step in the system rides it.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 06 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>3 tables — queue, DLQ, batches</span></div>
+      <article class="tbl detail"><div class="tbl-h"><b>jobs</b><span>queue state (own Postgres)</span></div><p>One row per job — the queue itself. Opaque submit, token-fenced settle, jittered backoff.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="job_9f2a">job_9f2a</i></div><div class="col"><span>submit_key</span><em>varchar</em><i title="ntf_dispatch:ntf_9a31c7">ntf_dispatch:ntf_9a31c7</i></div><div class="col"><span>queue</span><em>varchar(100)</em><i title="notification.delivery">notification.delivery</i></div><div class="col"><span>job_type</span><em>varchar(150)</em><i title="notification.deliver">notification.deliver</i></div><div class="col"><span>payload_ref</span><em>jsonb</em><i title="{notificationId:ntf_9a31c7}">{notificationId:ntf_9a31c7}</i></div><div class="col"><span>headers</span><em>jsonb</em><i title="{correlationId:corr_1}">{correlationId:corr_1}</i></div><div class="col"><span>status</span><em>enum</em><i title="PENDING">PENDING</i></div><div class="col"><span>attempts</span><em>int</em><i title="2">2</i></div><div class="col"><span>max_attempts</span><em>int</em><i title="5">5</i></div><div class="col"><span>next_run_at</span><em>timestamptz</em><i title="2026-10-04T09:00:05.000Z">2026-10-04</i></div><div class="col"><span>claim_token</span><em>varchar(64)</em><i title="ct_77aa">ct_77aa</i></div><div class="col"><span>claimed_at</span><em>timestamptz</em><i title="2026-10-04T09:00:03.000Z">2026-10-04</i></div><div class="col"><span>last_error</span><em>text</em><i title="—">—</i></div><div class="col"><span>finished_at</span><em>timestamptz</em><i title="—">—</i></div><div class="col"><span>correlation_id</span><em>varchar(64)</em><i title="corr_1">corr_1</i></div><div class="col"><span>causation_id</span><em>varchar(64)</em><i title="evt_grn77">evt_grn77</i></div><div class="col"><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col"><span>company_id</span><em>uuid</em><i title="c_BETA">c_BETA</i></div><div class="col fk"><span>batch_id</span><em>uuid</em><i title="—">—</i></div><div class="col"><span>execution_key</span><em>varchar(150)</em><i title="—">—</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:00:03.000Z">2026-10-04</i></div><div class="col"><span>version</span><em>int</em><i title="3">3</i></div></div><div class="keys">UQ(tenant_id, submit_key)</div></article><article class="tbl detail"><div class="tbl-h"><b>failed_jobs</b><span>DLQ</span></div><p>Terminal failures parked for operators; replay re-inserts with a fresh submit_key.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="fj_55b1">fj_55b1</i></div><div class="col fk"><span>job_id</span><em>uuid</em><i title="job_9f2a">job_9f2a</i></div><div class="col"><span>queue</span><em>varchar(100)</em><i title="notification.delivery">notification.delivery</i></div><div class="col"><span>job_type</span><em>varchar(150)</em><i title="notification.deliver">notification.deliver</i></div><div class="col"><span>payload_ref</span><em>jsonb</em><i title="{notificationId:ntf_9a31c7}">{notificationId:ntf_9a31c7}</i></div><div class="col"><span>attempts</span><em>int</em><i title="5">5</i></div><div class="col"><span>max_attempts</span><em>int</em><i title="5">5</i></div><div class="col"><span>last_error</span><em>text</em><i title="GatewayTimeout after 5 attempts">GatewayTimeout after 5 attempts</i></div><div class="col"><span>error_stack</span><em>text</em><i title="ProviderError: GatewayTimeout
+    at deliver (delivery.handler.ts:42)">ProviderError: GatewayTimeout
+    at deliver (delivery.handler.ts:42)</i></div><div class="col"><span>failed_at</span><em>timestamptz</em><i title="2026-10-04T09:31:00.000Z">2026-10-04</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:31:00.000Z">2026-10-04</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:31:00.000Z">2026-10-04</i></div></div><div class="keys">—</div></article><article class="tbl detail"><div class="tbl-h"><b>job_batches</b><span>group progress</span></div><p>Group progress for batched submissions.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="batch_3">batch_3</i></div><div class="col"><span>name</span><em>varchar(200)</em><i title="import-po-2026-10">import-po-2026-10</i></div><div class="col"><span>total</span><em>int</em><i title="250">250</i></div><div class="col"><span>pending</span><em>int</em><i title="12">12</i></div><div class="col"><span>failed</span><em>int</em><i title="0">0</i></div><div class="col"><span>settled_at</span><em>timestamptz</em><i title="—">—</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T08:00:00.000Z">2026-10-04</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:20:00.000Z">2026-10-04</i></div></div><div class="keys">—</div></article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>submit(request)</b><span>Idempotent on submit_key: INSERT ON CONFLICT DO NOTHING — a repeat returns the existing job id; producers never double-queue.</span></div></li><li><div class="num">02</div><div class="step"><b>queue.add(jobId)</b><span>Redis/BullMQ is only the trigger — a bell, never the state. The DB row is the job.</span></div></li><li><div class="num">03</div><div class="step"><b>worker claim</b><span>SKIP LOCKED claim + claim_token + lease. The handler restores CLS and runs the registered handler.</span></div></li><li><div class="num">04</div><div class="step"><b>settle</b><span>CAS on (id, status, claim_token). A stale worker can never settle a job it lost.</span></div></li><li><div class="num">05</div><div class="step"><b>retries</b><span>CAP_REJECTED → re-lease with jittered backoff; attempts + 1 until max.</span></div></li><li><div class="num">06</div><div class="step"><b>park</b><span>Attempts exhausted → DEAD_LETTER + failed_jobs row for the operator.</span></div></li><li><div class="num">07</div><div class="step"><b>sweeper</b><span>Re-adds due PENDING rows whose BullMQ id is unknown, and reclaims expired leases — degradation, never loss.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A separate service whose own Postgres is the queue; Redis only rings the bell.</p></div>
+      <div class="note-block"><b>Short note</b><p>Every deferred step in the system is one idempotent job here — scheduler wake-ups, recurring occurrences, batch rows, import stages, webhook deliveries, notification dispatch.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>16 · Context (CLS restored in workers) · 22 · Observability (health). Every deferred step in the system rides it.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Background Jobs is deliberately its own service with its own database. A producer calls submit with an idempotent submit_key; the insert is the claim, so a repeat producer gets the same job back instead of a second one. Redis only triggers the worker — if Redis loses everything, the sweeper re-rings the bells from the rows. Workers claim with SKIP LOCKED and a claim token; settle is a CAS, so a stale worker cannot park its result on someone else’s lease. Failures retry with jittered backoff and then park in a DLQ for operators — nothing disappears silently.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>The DB row is the job; Redis is only the bell.</p>
+      <p class="watch"><b>Watch out</b>Never put business state in the payload — references only. The payload carries ids, never ORM types or blobs.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="04-background-jobs.html">04-background-jobs.html</a></span><span>Sheet 6 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s05">
+  <header class="svc-head">
+    <div class="svc-no">05</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 05 of 22</p>
+      <h2>Scheduler<em>owns when; execution rides 04</em></h2>
+      <p class="role">Durable schedule definitions — CRON rules and single future instants — that submit one idempotent wake-up job per due instant to Background Jobs.</p>
+      <div class="pills"><span><b>DB</b>1 table</span><span><b>Port</b>SchedulerPort</span><span><b>Failure</b>catch-up policy</span><span><b>Depends on</b>04 · Background Jobs (wake-up jobs) · 16 · Context (tenant in the callback).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 07 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>1 definition table</span></div>
+      <article class="tbl detail"><div class="tbl-h"><b>scheduled_jobs</b><span>wake-up definitions</span></div><p>Durable CRON / ONCE definitions; the due instant is computed, not guessed.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="sch_7a21">sch_7a21</i></div><div class="col"><span>schedule_key</span><em>varchar</em><i title="po-approval-reminder:po_55">po-approval-reminder:po_55</i></div><div class="col"><span>source_module</span><em>varchar</em><i title="RECURRING">RECURRING</i></div><div class="col"><span>rule_type</span><em>enum</em><i title="CRON">CRON</i></div><div class="col"><span>rule</span><em>varchar(200)</em><i title="FREQ=WEEKLY;BYDAY=MO;BYHOUR=9">FREQ=WEEKLY;BYDAY=MO;BYHOUR=9</i></div><div class="col"><span>timezone</span><em>varchar</em><i title="Asia/Dhaka">Asia/Dhaka</i></div><div class="col"><span>next_run_at</span><em>timestamptz</em><i title="2026-10-06T03:00:00.000Z">2026-10-06</i></div><div class="col"><span>catchup</span><em>enum</em><i title="CATCH_UP">CATCH_UP</i></div><div class="col"><span>status</span><em>enum</em><i title="ACTIVE">ACTIVE</i></div><div class="col"><span>last_dispatched_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-01T04:00:00.000Z">2026-10-01</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div></div><div class="keys">UQ(tenant_id, company_id, schedule_key) · IX — the due instant</div></article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>register()</b><span>A caller persists a CRON or ONCE definition — the row owns the schedule, not the process.</span></div></li><li><div class="num">02</div><div class="step"><b>tick</b><span>The ticker computes due instants from next_run_at — under the same lock family as 13 · Numbering.</span></div></li><li><div class="num">03</div><div class="step"><b>wake-up job</b><span>One idempotent job per due instant to 04 — submit_key = scheduleId:instant.</span></div></li><li><div class="num">04</div><div class="step"><b>handler</b><span>The 04 handler resolves the callback; the caller’s own use case runs the work.</span></div></li><li><div class="num">05</div><div class="step"><b>catch-up</b><span>After downtime: SKIP, RUN_ONCE or CATCH_UP — the row decides, never the operator.</span></div></li><li><div class="num">06</div><div class="step"><b>pause / cancel</b><span>PAUSED stops submissions; CANCELLED retires the row — history stays readable.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>Durable schedules that fire one idempotent wake-up job per due instant.</p></div>
+      <div class="note-block"><b>Short note</b><p>The Scheduler owns when; it never executes the work itself — execution rides 04.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>04 · Background Jobs (wake-up jobs) · 16 · Context (tenant in the callback).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>The scheduler answers one question: what is due, exactly when. Definitions live in Postgres, so a deploy or a crash never loses a schedule. The ticker walks next_run_at and submits one wake-up job per instant — the submit_key is schedule plus instant, so a restarted ticker cannot double-fire. The wake-up handler just calls back the owning use case; the scheduler has no business knowledge. After downtime the row’s catch-up policy decides: skip the missed instants, run once, or catch up one by one.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>One due instant, one idempotent wake-up job.</p>
+      <p class="watch"><b>Watch out</b>Never let the scheduler run business logic — it only submits; the callback owns the work.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="05-scheduler.html">05-scheduler.html</a></span><span>Sheet 7 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s06">
+  <header class="svc-head">
+    <div class="svc-no">06</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 06 of 22</p>
+      <h2>Recurring<em>series + occurrence history; fires the manual path</em></h2>
+      <p class="role">Template-driven series: every occurrence is one history row and one idempotent job that fires the same manual path a user would.</p>
+      <div class="pills"><span><b>DB</b>2 tables</span><span><b>Port</b>RecurringPort</span><span><b>Failure</b>occurrence dedupe</span><span><b>Depends on</b>04 · Background Jobs (occurrence jobs) · 16 · Context.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 08 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>series + occurrence history</span></div>
+      <article class="tbl detail"><div class="tbl-h"><b>recurring_templates</b><span>series definition</span></div><p>The series: rule, parameters, variable schema — the manual path reads it.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="rt_3c88">rt_3c88</i></div><div class="col"><span>template_key</span><em>varchar</em><i title="weekly-stock-report:wh_2">weekly-stock-report:wh_2</i></div><div class="col"><span>source_module</span><em>varchar</em><i title="INVENTORY">INVENTORY</i></div><div class="col"><span>rule</span><em>varchar(200)</em><i title="FREQ=WEEKLY;BYDAY=SU;BYHOUR=23">FREQ=WEEKLY;BYDAY=SU;BYHOUR=23</i></div><div class="col"><span>timezone</span><em>varchar</em><i title="Asia/Dhaka">Asia/Dhaka</i></div><div class="col"><span>next_execution_at</span><em>timestamptz</em><i title="2026-10-11T17:00:00.000Z">2026-10-11</i></div><div class="col"><span>status</span><em>enum</em><i title="ACTIVE">ACTIVE</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-02T05:00:00.000Z">2026-10-02</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T17:05:00.000Z">2026-10-04</i></div></div><div class="keys">UQ(tenant_id, company_id, template_key) · IX — due instant</div></article><article class="tbl detail"><div class="tbl-h"><b>recurring_executions</b><span>occurrence history</span></div><p>Occurrence history with execution_key dedupe; failed occurrences re-fire manually.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="rex_91f0">rex_91f0</i></div><div class="col fk"><span>template_id</span><em>uuid</em><i title="rt_3c88">rt_3c88</i></div><div class="col"><span>execution_key</span><em>varchar</em><i title="2026-10-11T17:00Z">2026-10-11</i></div><div class="col"><span>scheduled_for</span><em>timestamptz</em><i title="2026-10-11T17:00:00.000Z">2026-10-11</i></div><div class="col"><span>status</span><em>enum</em><i title="EXECUTED">EXECUTED</i></div><div class="col fk"><span>job_id</span><em>uuid</em><i title="job_9f2a">job_9f2a</i></div><div class="col"><span>result_ref</span><em>jsonb</em><i title="{reportId:rep_12}">{reportId:rep_12}</i></div><div class="col"><span>executed_at</span><em>timestamptz</em><i title="2026-10-11T17:00:03.000Z">2026-10-11</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-11T17:00:01.000Z">2026-10-11</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-11T17:00:03.000Z">2026-10-11</i></div></div><div class="keys">—</div></article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>template</b><span>A caller registers a series: rule, parameters, declared variables, timezone.</span></div></li><li><div class="num">02</div><div class="step"><b>next occurrence</b><span>The engine materialises the next due occurrence — one execution row, execution_key = templateId:slot.</span></div></li><li><div class="num">03</div><div class="step"><b>submit</b><span>One idempotent job to 04 per occurrence; a restart cannot double-fire a slot.</span></div></li><li><div class="num">04</div><div class="step"><b>manual path</b><span>The handler calls the owning module’s own create use case — the same path a user would take.</span></div></li><li><div class="num">05</div><div class="step"><b>history</b><span>The execution row records result_ref, status and error — the audit of the series.</span></div></li><li><div class="num">06</div><div class="step"><b>re-fire</b><span>A FAILED occurrence re-fires manually; the execution_key makes the retry safe.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>Templates materialise occurrences; each occurrence runs the owning module’s manual path once.</p></div>
+      <div class="note-block"><b>Short note</b><p>The series is configuration, the occurrence is history — never regenerate a fired slot.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>04 · Background Jobs (occurrence jobs) · 16 · Context.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Recurring turns a rule into history. The template is the series: the rule, its parameters and its timezone. The engine materialises each due slot as an execution row with a deterministic execution_key, and submits one job to Background Jobs per slot. The handler does nothing clever: it calls the same create use case a user would call by hand. The row keeps the result and the error, so the series is auditable, and a failed occurrence can be re-fired manually without ever double-firing a slot.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>One slot, one execution row, one manual-path run.</p>
+      <p class="watch"><b>Watch out</b>Never build a private cron inside a module — register a template and let the series own the history.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="06-recurring.html">06-recurring.html</a></span><span>Sheet 8 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s07">
+  <header class="svc-head">
+    <div class="svc-no">07</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 07 of 22</p>
+      <h2>Batch Operation<em>one op × many records, tracked; rows ride 04</em></h2>
+      <p class="role">A start(request) that fans one operation out over many records as tracked rows — each row executes as one Background Jobs job through the aggregate’s own use case.</p>
+      <div class="pills"><span><b>DB</b>2 tables</span><span><b>Port</b>BatchOperationPort</span><span><b>Failure</b>row-level CAS</span><span><b>Depends on</b>04 · Background Jobs (row jobs) · 16 · Context.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 09 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>batch header + per-row tracking</span></div>
+      <article class="tbl detail"><div class="tbl-h"><b>batch_operation_jobs</b><span>batch header</span></div><p>One tracked unit: source module, operation, derived status and counters.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="bo_44d2">bo_44d2</i></div><div class="col"><span>batch_key</span><em>varchar</em><i title="po-approve-bulk-2026-10">po-approve-bulk-2026-10</i></div><div class="col"><span>source_module</span><em>varchar</em><i title="PROCUREMENT">PROCUREMENT</i></div><div class="col"><span>operation</span><em>varchar(150)</em><i title="BULK_APPROVE">BULK_APPROVE</i></div><div class="col"><span>status</span><em>enum</em><i title="RUNNING">RUNNING</i></div><div class="col"><span>total</span><em>int</em><i title="250">250</i></div><div class="col"><span>pending</span><em>int</em><i title="12">12</i></div><div class="col"><span>failed</span><em>int</em><i title="0">0</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T08:00:00.000Z">2026-10-04</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:20:00.000Z">2026-10-04</i></div></div><div class="keys">UQ(tenant_id, company_id, batch_key)</div></article><article class="tbl detail"><div class="tbl-h"><b>batch_operation_job_rows</b><span>row tracking</span></div><p>One row per record; submit_key = batchId:rowId; CAS-settled.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="row_9c1">row_9c1</i></div><div class="col fk"><span>batch_id</span><em>uuid</em><i title="bo_44d2">bo_44d2</i></div><div class="col"><span>record_id</span><em>uuid</em><i title="po_55">po_55</i></div><div class="col"><span>submit_key</span><em>varchar</em><i title="bo_44d2:po_55">bo_44d2:po_55</i></div><div class="col"><span>status</span><em>enum</em><i title="DONE">DONE</i></div><div class="col"><span>row_error</span><em>text</em><i title="—">—</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T08:00:00.000Z">2026-10-04</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T08:05:00.000Z">2026-10-04</i></div></div><div class="keys">UQ — the 04 idempotency key (= batchId:rowId)</div></article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>start(request)</b><span>Validate, insert the batch and one PENDING row per record — never a special bulk path.</span></div></li><li><div class="num">02</div><div class="step"><b>page rows</b><span>The pager pages PENDING rows and submits one idempotent job per row — submit_key = batchId:rowId.</span></div></li><li><div class="num">03</div><div class="step"><b>execute</b><span>The 04 handler restores CLS and runs the aggregate’s own single-record use case.</span></div></li><li><div class="num">04</div><div class="step"><b>settle row</b><span>Row result CAS: DONE | FAILED | SKIPPED; counters decrement in the same step.</span></div></li><li><div class="num">05</div><div class="step"><b>derive status</b><span>All rows terminal → COMPLETED | PARTIAL | FAILED — derived by one step, never written early.</span></div></li><li><div class="num">06</div><div class="step"><b>restart</b><span>Re-submit PENDING rows; the submit_key makes the restart idempotent.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>One operation across many records, tracked row by row; each row is one idempotent 04 job.</p></div>
+      <div class="note-block"><b>Short note</b><p>Rows execute through the aggregate’s own use case — never a special bulk path.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>04 · Background Jobs (row jobs) · 16 · Context.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Batch Operation is tracking, not execution. start() validates the request and writes one row per record. A pager then submits one Background Jobs job per row; the submit_key is batch and row, so a crash-and-restart re-submits exactly the PENDING rows and nothing else. Each job runs the aggregate’s own single-record use case — the same validation a hand edit would get. Results settle per row with a CAS, and the batch status is derived from its rows in one final step, never optimistically written early.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Track every row; execute each through the front door.</p>
+      <p class="watch"><b>Watch out</b>Never write a bulk shortcut that skips aggregate validation, and never run giant batches without BATCH_MAX_ROWS.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="07-batch-operation.html">07-batch-operation.html</a></span><span>Sheet 9 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s08">
+  <header class="svc-head">
+    <div class="svc-no">08</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 08 of 22</p>
+      <h2>Event Bus<em>in-process dispatch only</em></h2>
+      <p class="role">Best-effort fan-out inside the monolith. Durability belongs to the Outbox; transport belongs to the Queue.</p>
+      <div class="pills"><span><b>DB</b>none</span><span><b>Port</b>InProcessEventBus</span><span><b>Failure</b>at-most-once</span><span><b>Depends on</b>16 · Context (envelope headers). Durability lives in 10 · Outbox, transport in 09 · Broker.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 10 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>no storage</span></div>
+      <div class="tbl none"><div class="tbl-h"><b>No table — by design</b><span>in-process only</span></div><p>The bus is a thin EventEmitter2 wrapper. Nothing is persisted and nothing crosses a process boundary.</p><div class="facts"><div><b>Transport</b><span>EventEmitter2</span></div><div><b>Delivery</b><span>synchronous · at-most-once</span></div><div><b>Listeners</b><span>@OnEvent → use case</span></div><div><b>Isolation</b><span>per-listener try/catch</span></div><div><b>Envelope</b><span>eventId · type · aggregate · payload · headers</span></div><div><b>Durable path</b><span>Outbox → Queue → Inbox</span></div><div><b>Health</b><span>always up; no external client</span></div></div></div>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>emit(envelope)</b><span>A use case emits a local-only event directly; no broker routing or Outbox is involved.</span></div></li><li><div class="num">02</div><div class="step"><b>Fan-out</b><span>EventEmitter2 delivers to local @OnEvent listeners, synchronously.</span></div></li><li><div class="num">03</div><div class="step"><b>Delegate</b><span>Each listener calls its use case; no business logic sits inline.</span></div></li><li><div class="num">04</div><div class="step"><b>Isolate</b><span>Per-listener try/catch: one failure never blocks the others.</span></div></li><li><div class="num">05</div><div class="step"><b>Direct use</b><span>Use only for local projections or cache refreshes that can be rebuilt after a crash.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A thin in-process event bus over EventEmitter2 for reactions that may be lost on a crash.</p></div>
+      <div class="note-block"><b>Short note</b><p>At-most-once and no storage. If the reaction must survive a crash, use the Outbox.</p></div><div class="note-block"><b>Dependencies</b><p>16 · Context (envelope headers). Durability lives in 10 · Outbox, transport in 09 · Broker.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>The event bus is the campfire inside the monolith, not the mailroom. A use case emits locally; EventEmitter2 fans out in-process and forgets immediately, without routing or touching the Outbox. That is perfect for projections and cache refreshes: if the process dies, we can rebuild. It is not acceptable for anything that must survive a crash. Those reactions go through the outbox, then the queue, then the inbox. One listener failing must never stop the others, so isolation is per listener, and every listener delegates to a use case instead of running logic inline.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Convenience inside the process; durability is never its job.</p>
+      <p class="watch"><b>Watch out</b>Do not use it for money, stock or any must-happen reaction.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="08-event-bus.html">08-event-bus.html</a></span><span>Sheet 10 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s09">
+  <header class="svc-head">
+    <div class="svc-no">09</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 09 of 22</p>
+      <h2>Message Broker<em>one port, one target from routing</em></h2>
+      <p class="role">Infrastructure-agnostic transport after an outbox row is ready. It knows exchanges and routing keys, not domain meaning.</p>
+      <div class="pills"><span><b>DB</b>none</span><span><b>Ports</b>publish · subscribe</span><span><b>Failure</b>transport</span><span><b>Depends on</b>10 · Outbox (producer) · 11 · Inbox (consumers) · 22 · Observability.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 11 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>no storage</span></div>
+      <div class="tbl none"><div class="tbl-h"><b>No table — by design</b><span>transport only</span></div><p>The queue knows exchanges, routing keys and confirms. Retry state and delivery history stay in the Outbox and Inbox.</p><div class="facts"><div><b>Exchange</b><span>erp.events</span></div><div><b>Routing key</b><span>eventName</span></div><div><b>Publish</b><span>persistent + confirm · 10 s timeout</span></div><div><b>Consume</b><span>prefetch 1 · manual ACK/NACK</span></div><div><b>Broker targets</b><span>rabbitmq driver; kafka/sqs stored but unsupported</span></div><div><b>Retries / DLQ</b><span>owned by the Outbox — none here</span></div><div><b>Not a job engine</b><span>delayed / retryable / scheduled execution belongs to Background Jobs (04)</span></div><div><b>Handlers</b><span>can be switched off for boot</span></div></div></div>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>Claim</b><span>The outbox dispatcher claims a due row and calls publish(envelope).</span></div></li><li><div class="num">02</div><div class="step"><b>Route</b><span>MessageRoutingPolicy resolves one target; RabbitMQ is the only driver today.</span></div></li><li><div class="num">03</div><div class="step"><b>Publish</b><span>Exchange erp.events, routing key = eventName, persistent, publisher confirms, bounded timeout.</span></div></li><li><div class="num">04</div><div class="step"><b>Deliver</b><span>The owning module receives with prefetch 1.</span></div></li><li><div class="num">05</div><div class="step"><b>Consume</b><span>Inbox.receive → use case → Inbox.complete → ACK; failure → fail + NACK.</span></div></li><li><div class="num">06</div><div class="step"><b>Settle</b><span>The publisher confirm lets the outbox CAS the row to PUBLISHED.</span></div></li><li><div class="num">07</div><div class="step"><b>Unsupported target</b><span>kafka or sqs raises UnsupportedBrokerTargetError; the row parks FAILED instead of retrying forever.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A transport port for RabbitMQ with publisher confirms and manual consumer acknowledgement.</p></div>
+      <div class="note-block"><b>Short note</b><p>One port, broker from routing. No retry policy, no DLQ and no domain semantics here.</p></div><div class="note-block"><b>Dependencies</b><p>10 · Outbox (producer) · 11 · Inbox (consumers) · 22 · Observability.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>The queue is deliberately boring. Business code calls publish with an envelope, and the envelope the routing projection names the broker. Today only RabbitMQ has a driver, so publish goes to the erp.events exchange with the event name as the routing key, persistent and confirmation-bounded. On the other side the owning module subscribes, but it never acknowledges on its own. It goes through the inbox, runs the use case, marks it complete, and only then ACKs. If you ask for Kafka or SQS, you get a clear unsupported-broker error and the outbox parks the row instead of retrying forever. Transport here; retry policy and durability upstream.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Transport with confirms; retries belong upstream.</p>
+      <p class="watch"><b>Watch out</b>Business code never imports amqplib. Unsupported brokers park the row as FAILED.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="09-message-broker.html">09-message-broker.html</a></span><span>Sheet 11 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s10">
+  <header class="svc-head">
+    <div class="svc-no">10</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 10 of 22</p>
+      <h2>Outbox<em>transactional event publication</em></h2>
+      <p class="role">The durable boundary between a business commit and async delivery. At-least-once, never lost on rollback.</p>
+      <div class="pills"><span><b>DB</b>1 table</span><span><b>Port</b>OutboxWriterPort</span><span><b>Failure</b>at-least-once</span><span><b>Depends on</b>09 · Message Broker (publish) · 16 · Context (envelope headers).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 12 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>1 event table</span></div>
+      <article class="tbl detail">
+    <div class="tbl-h"><b>outbox_messages</b><span>event ledger</span></div>
+    <p>One row per event, inserted inside the business transaction; claim, publish and settle state live here.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="ob_44d2c1">ob_44d2c1</i></div><div class="col "><span>tenant_id</span><em>varchar(100)</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>varchar(100)</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>message_id</span><em>varchar(200)</em><i title="evt_grn77">evt_grn77</i></div><div class="col "><span>event_name</span><em>varchar(250)</em><i title="procurement.po.created">procurement.po.created</i></div><div class="col "><span>event_version</span><em>int</em><i title="1">1</i></div><div class="col "><span>aggregate_type</span><em>varchar(200)</em><i title="PurchaseOrder">PurchaseOrder</i></div><div class="col "><span>aggregate_id</span><em>varchar(200)</em><i title="po_55">po_55</i></div><div class="col "><span>aggregate_version</span><em>int</em><i title="1">1</i></div><div class="col "><span>payload</span><em>jsonb</em><i title="{id:po_55,total:48000}">{id:po_55,total:48000}</i></div><div class="col "><span>headers</span><em>jsonb</em><i title="{correlationId:corr_1}">{correlationId:corr_1}</i></div><div class="col "><span>occurred_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col "><span>status</span><em>enum</em><i title="PUBLISHED">PUBLISHED</i></div><div class="col "><span>attempts</span><em>int</em><i title="1">1</i></div><div class="col "><span>max_attempts</span><em>int</em><i title="10">10</i></div><div class="col "><span>claim_token</span><em>uuid</em><i title="ct_77aa">ct_77aa</i></div><div class="col "><span>claimed_at</span><em>timestamptz</em><i title="2026-10-04T09:00:05.000Z">2026-10-04</i></div><div class="col "><span>available_at</span><em>timestamptz</em><i title="2026-10-04T09:00:05.000Z">2026-10-04</i></div><div class="col "><span>published_at</span><em>timestamptz</em><i title="2026-10-04T09:00:06.000Z">2026-10-04</i></div><div class="col "><span>last_error</span><em>text</em><i title="—">—</i></div><div class="col "><span>correlation_id</span><em>varchar(200)</em><i title="corr_1">corr_1</i></div><div class="col "><span>causation_id</span><em>varchar(200)</em><i title="cmd_po_approve">cmd_po_approve</i></div><div class="col "><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col "><span>version</span><em>int</em><i title="1">1</i></div></div>
+    <div class="keys">IX(tenant_id, company_id, status) · IX(aggregate_type, aggregate_id) · IX(status, available_at) · IX(claimed_at) · claim: FOR UPDATE SKIP LOCKED · settle: CAS(id, status, claim_token)</div>
+  </article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>append in the transaction</b><span>Aggregate save + outbox.append commit together. Nothing leaves the process yet.</span></div></li><li><div class="num">02</div><div class="step"><b>Dispatcher tick</b><span>Every 10 seconds, batch of 100. The poller runs outside the business transaction.</span></div></li><li><div class="num">03</div><div class="step"><b>Claim</b><span>SKIP LOCKED, due now, lease free. Stamp claim_token + claimed_at, attempts + 1, status PUBLISHING.</span></div></li><li><div class="num">04</div><div class="step"><b>Publish</b><span>MessageQueue publishes once to the broker selected by MessageRoutingPolicy. Durable local consumers receive through Inbox; no direct EventBus emit.</span></div></li><li><div class="num">05</div><div class="step"><b>Success</b><span>CAS on (id, status, claim_token) → PUBLISHED + published_at.</span></div></li><li><div class="num">06</div><div class="step"><b>Retry</b><span>CAS back to PENDING with exponential available_at and last_error.</span></div></li><li><div class="num">07</div><div class="step"><b>Dead letter</b><span>attempts ≥ max_attempts (10) → DEAD_LETTER. Parked for operators, never auto-deleted.</span></div></li><li><div class="num">08</div><div class="step"><b>Crash recovery</b><span>No reconciler: an expired claim is just another due row on the next tick.</span></div></li><li><div class="num">09</div><div class="step"><b>Retention</b><span>Hourly purge of PUBLISHED rows older than 24 hours.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A transactional outbox table and polling dispatcher that publish after the business commit.</p></div>
+      <div class="note-block"><b>Short note</b><p>Never publish inside the business transaction. Claims are leases, not locks; delivery is at-least-once.</p></div><div class="note-block"><b>Dependencies</b><p>09 · Message Broker (publish) · 16 · Context (envelope headers).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>The outbox is the seam that lets one database transaction talk to a broker without a distributed transaction. In the same transaction that saves the order, we insert the event row. If the transaction rolls back, the event never existed. If it commits, the event is guaranteed to be publishable. A dispatcher wakes every ten seconds, claims a batch with SKIP LOCKED, and publishes outside any business transaction. Success flips the row to PUBLISHED with a compare-and-swap. A failure goes back to PENDING with a backoff time. After the attempt cap it parks as DEAD_LETTER for an operator. Delivery is at-least-once, which is exactly why the consumer side has an inbox.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Business state and its event commit together, or not at all.</p>
+      <p class="watch"><b>Watch out</b>Envelope ids stay stable; consumers dedupe through Inbox. DEAD_LETTER is never auto-deleted.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="10-outbox.html">10-outbox.html</a></span><span>Sheet 12 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s11">
+  <header class="svc-head">
+    <div class="svc-no">11</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 11 of 22</p>
+      <h2>Inbox<em>consumer-side deduplication</em></h2>
+      <p class="role">The consumer counterpart of Outbox. Same logical message plus same consumer gives one business execution.</p>
+      <div class="pills"><span><b>DB</b>1 table</span><span><b>Port</b>InboxPort</span><span><b>Failure</b>dedupe</span><span><b>Depends on</b>16 · Context (tenant scope on reads) · 22 · Observability.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 13 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>1 dedupe ledger</span></div>
+      <article class="tbl detail">
+    <div class="tbl-h"><b>inbox_messages</b><span>dedupe ledger</span></div>
+    <p>One row per (tenant, company, consumer_key, message_id). The first delivery claims it; a redelivery is DUPLICATE.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="ib_77c1e9">ib_77c1e9</i></div><div class="col "><span>tenant_id</span><em>varchar(100)</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>varchar(100)</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>consumer_key</span><em>varchar(250)</em><i title="grn">grn</i></div><div class="col "><span>message_id</span><em>varchar(500)</em><i title="evt_grn77">evt_grn77</i></div><div class="col "><span>event_name</span><em>varchar(250)</em><i title="inventory.grn.created">inventory.grn.created</i></div><div class="col "><span>event_version</span><em>int</em><i title="1">1</i></div><div class="col "><span>message_type</span><em>varchar(250)</em><i title="inventory.grn.created">inventory.grn.created</i></div><div class="col "><span>payload</span><em>jsonb</em><i title="{grnId:grn_77}">{grnId:grn_77}</i></div><div class="col "><span>payload_hash</span><em>varchar(128)</em><i title="h_5e91c2">h_5e91c2</i></div><div class="col "><span>headers</span><em>jsonb</em><i title="{instanceId:inst_77a1}">{instanceId:inst_77a1}</i></div><div class="col "><span>status</span><em>enum</em><i title="PROCESSED">PROCESSED</i></div><div class="col "><span>attempts</span><em>int</em><i title="1">1</i></div><div class="col "><span>claim_token</span><em>uuid</em><i title="ct_12ab">ct_12ab</i></div><div class="col "><span>claimed_at</span><em>timestamptz</em><i title="2026-10-04T09:39:00.000Z">2026-10-04</i></div><div class="col "><span>processed_at</span><em>timestamptz</em><i title="2026-10-04T09:39:00.000Z">2026-10-04</i></div><div class="col "><span>next_attempt_at</span><em>timestamptz</em><i title="—">—</i></div><div class="col "><span>last_error</span><em>text</em><i title="—">—</i></div><div class="col "><span>correlation_id</span><em>varchar(200)</em><i title="corr_9d">corr_9d</i></div><div class="col "><span>causation_id</span><em>varchar(200)</em><i title="corr_9d">corr_9d</i></div><div class="col "><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:39:00.000Z">2026-10-04</i></div><div class="col "><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:39:00.000Z">2026-10-04</i></div></div>
+    <div class="keys">UQ(tenant_id, company_id, consumer_key, message_id) · IX(status, next_attempt_at) · ACK only after complete</div>
+  </article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>Deliver</b><span>A broker or a local listener hands the message envelope to the module that owns it. Nothing has run yet.</span></div></li><li><div class="num">02</div><div class="step"><b>receive()</b><span>First call of the consumer, inside its own transaction: INSERT a row keyed by tenant, company, consumerKey, messageId. The insert is the claim.</span></div></li><li><div class="num">03</div><div class="step"><b>DUPLICATE</b><span>That pair already exists and is PROCESSED, so we return at once. The business code never runs a second time.</span></div></li><li><div class="num">04</div><div class="step"><b>BUSY</b><span>The row exists but is taken: another worker holds it, it is SUSPENDED, or backoff is not due yet. Return and let redelivery try later.</span></div></li><li><div class="num">05</div><div class="step"><b>Execute</b><span>Only an ACQUIRED claim continues: restore tenant, company and user context from the envelope, then run the use case.</span></div></li><li><div class="num">06</div><div class="step"><b>complete()</b><span>Commit business writes and PROCESSED in the same transaction when possible; ACK only after commit.</span></div></li><li><div class="num">07</div><div class="step"><b>fail()</b><span>Persist next_attempt_at, then use broker-native delayed NACK or durable delayed redelivery before ACK; never hot-loop.</span></div></li><li><div class="num">08</div><div class="step"><b>Sweep</b><span>A recurring job: expired lease with the attempt cap reached parks the row SUSPENDED for an operator. PROCESSED rows are purged after 30 days.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A consumer dedupe ledger that turns at-least-once delivery into one business execution.</p></div>
+      <div class="note-block"><b>Short note</b><p>ACK only after complete. Poison messages park SUSPENDED; they are never silently dropped.</p></div><div class="note-block"><b>Dependencies</b><p>16 · Context (tenant scope on reads) · 22 · Observability.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>If the outbox promises at-least-once, the inbox is what turns that into once. Before the listener does anything, it calls receive with the consumer name and the envelope message id. We try to insert that pair. If the row is already PROCESSED, we return and the listener never runs. If another worker holds a live claim, we return and let redelivery happen. Only ACQUIRED reaches business code, and even then we restore the tenant context first. We acknowledge the broker only after complete, and a failure calls fail with backoff before the NACK. After the attempt cap the row goes SUSPENDED for an operator. Poison is parked, never lost.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Same message plus same consumer equals one execution.</p>
+      <p class="watch"><b>Watch out</b>Dedupe includes the consumer name; two consumers get two rows by design.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="11-inbox.html">11-inbox.html</a></span><span>Sheet 13 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s12">
+  <header class="svc-head">
+    <div class="svc-no">12</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 12 of 22</p>
+      <h2>Message Resolver<em>registry plus resolution</em></h2>
+      <p class="role">A global APP_FILTER catches Nest HttpException subclasses—including NotFoundException (404), ConflictException (409), BadRequestException (400), UnauthorizedException (401) and ForbiddenException (403)—plus ordinary Errors; it preserves or maps status and resolves a safe localized response. Domain code stays framework-independent.</p>
+      <div class="pills"><span><b>DB</b>2 projections</span><span><b>Port</b>MessagePort</span><span><b>Failure</b>fallback</span><span><b>Depends on</b>01 · Cache (resolution cache) · 16 · Context (locale/company) · 20 · Configuration (catalogue source).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 14 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>2 read-only projections</span></div>
+      <article class="tbl detail">
+    <div class="tbl-h"><b>message_config</b><span>message projection</span></div>
+    <p>One merged text per company, code and locale, with the canonical fallback beside it.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="mc_sales_created_bn">mc_sales_created_bn</i></div><div class="col "><span>tenant_id</span><em>varchar(100)</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>varchar(100)</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>code</span><em>varchar(200)</em><i title="SALES_ORDER_CREATED">SALES_ORDER_CREATED</i></div><div class="col "><span>locale</span><em>varchar(10)</em><i title="bn">bn</i></div><div class="col "><span>type</span><em>enum</em><i title="SUCCESS">SUCCESS</i></div><div class="col "><span>category</span><em>enum</em><i title="BUSINESS">BUSINESS</i></div><div class="col "><span>aggregate</span><em>varchar(100)</em><i title="SALES">SALES</i></div><div class="col "><span>template</span><em>text</em><i title="বিক্রয় অর্ডার {{orderNumber}} সফলভাবে তৈরি হয়েছে।">বিক্রয় অর্ডার {{orderNumber}} সফলভাবে তৈরি হয়েছে।</i></div><div class="col "><span>fallback_template</span><em>text</em><i title="Sales order {{orderNumber}} created successfully.">Sales order {{orderNumber}} created successfully.</i></div><div class="col "><span>parameter_schema</span><em>jsonb</em><i title="[{name:orderNumber,dataType:STRING,required:true}]">[{name:orderNumber,dataType:STRING,required:true}]</i></div><div class="col "><span>config_version</span><em>bigint</em><i title="2311">2311</i></div><div class="col "><span>is_active</span><em>bool</em><i title="1">1</i></div><div class="col "><span>synced_at</span><em>timestamptz</em><i title="2026-10-04T06:00:00.000Z">2026-10-04</i></div></div>
+    <div class="keys">UQ(tenant, company, code, locale) · IX(tenant, company, locale, is_active) · IX(tenant, company, config_version)</div>
+  </article><article class="tbl detail">
+    <div class="tbl-h"><b>localization_settings_config</b><span>company profile</span></div>
+    <p>Per-company default and fallback locale, supported languages, formats and direction.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="lsc_beta">lsc_beta</i></div><div class="col "><span>tenant_id</span><em>varchar(100)</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>varchar(100)</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>default_locale</span><em>varchar(10)</em><i title="bn">bn</i></div><div class="col "><span>fallback_locale</span><em>varchar(10)</em><i title="en">en</i></div><div class="col "><span>supported_locales</span><em>jsonb</em><i title="[&quot;en&quot;,&quot;bn&quot;,&quot;ar&quot;]">[&quot;en&quot;,&quot;bn&quot;,&quot;ar&quot;]</i></div><div class="col "><span>date_format</span><em>varchar(50)</em><i title="DD-MM-YYYY">DD-MM-YYYY</i></div><div class="col "><span>time_format</span><em>varchar(10)</em><i title="24h">24h</i></div><div class="col "><span>number_format</span><em>varchar(50)</em><i title="en-IN">en-IN</i></div><div class="col "><span>direction</span><em>enum</em><i title="LTR">LTR</i></div><div class="col "><span>config_version</span><em>bigint</em><i title="2311">2311</i></div><div class="col "><span>synced_at</span><em>timestamptz</em><i title="2026-10-04T06:00:00.000Z">2026-10-04</i></div></div>
+    <div class="keys">UQ(tenant, company) · config_version doubles as the catalog version</div>
+  </article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>Catch every throw</b><span>Register the global filter with Nest's APP_FILTER provider token; it handles built-in HttpExceptions, ordinary Error and non-Error values.</span></div></li><li><div class="num">02</div><div class="step"><b>Normalize</b><span>Built-in HttpExceptions keep getStatus(): NotFoundException 404, ConflictException 409, BadRequestException 400, UnauthorizedException 401, ForbiddenException 403. Use structured code/params or map status to HTTP.*. Plain Error may carry stable code/params.</span></div></li><li><div class="num">03</div><div class="step"><b>Safe unknown</b><span>Unknown Error/non-Error → COMMON.INTERNAL_ERROR, HTTP 500. Log details with traceId; never return message or stack.</span></div></li><li><div class="num">04</div><div class="step"><b>Pick locale</b><span>Supported Accept-Language, otherwise company settings.default_locale.</span></div></li><li><div class="num">05</div><div class="step"><b>Resolve + render</b><span>Cache by config_version; one indexed message_config read on MISS. Validate parameters and apply company formats.</span></div></li><li><div class="num">06</div><div class="step"><b>Respond</b><span>Preserve normalized status; return code, localized message, canonical fallback and traceId.</span></div></li><li><div class="num">07</div><div class="step"><b>Fail safely</b><span>Unknown code or resolver outage gets a safe generic fallback; missing params are logged, never expose exception internals.</span></div></li><li><div class="num">08</div><div class="step"><b>Invalidate</b><span>New config_version invalidates cached messages and catalog together.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A read-only projection of the message registry plus deterministic localization rendering.</p></div>
+      <div class="note-block"><b>Short note</b><p>One global APP_FILTER; HttpException status is preserved, unknown errors become safe 500s.</p></div><div class="note-block"><b>Dependencies</b><p>01 · Cache (resolution cache) · 16 · Context (locale/company) · 20 · Configuration (catalogue source).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Every thrown value reaches the global APP_FILTER. Nest NotFoundException, ConflictException, BadRequestException, UnauthorizedException and ForbiddenException are HttpException subclasses; the filter preserves their 404, 409, 400, 401 and 403 statuses, respectively, and maps them to stable codes. Domain/business code stays framework-independent and throws ordinary Error with optional code and parameters; the boundary maps known codes to statuses. Unknown errors and non-Error values become a generic 500. We log details with traceId but never expose raw messages or stacks. The filter resolves the supported request locale, reads the merged message projection once on cache miss, validates and renders parameters, then returns localized text and fallback with the normalized status. If resolution fails, it still sends a safe generic response.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Throw ordinary errors; normalize once at the global HTTP boundary.</p>
+      <p class="watch"><b>Watch out</b>Never leak Error.message, stack or Nest internals; unknown errors are generic 500s.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="12-message-resolver.html">12-message-resolver.html</a></span><span>Sheet 14 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s13">
+  <header class="svc-head">
+    <div class="svc-no">13</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 13 of 22</p>
+      <h2>Numbering<em>atomic number allocation</em></h2>
+      <p class="role">Hands out the next business number atomically, with reservations and an issued-number ledger. No reuse, no guessing.</p>
+      <div class="pills"><span><b>DB</b>3 tables</span><span><b>Port</b>NumberingPort</span><span><b>Failure</b>409 + alert</span><span><b>Depends on</b>03 · Lock (counter lock) · 20 · Configuration (format snapshot).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 15 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>3 tables · config, counter, ledger</span></div>
+      <article class="tbl map">
+    <div class="tbl-h"><b>number_sequence_config</b><span>format projection</span></div>
+    <p>Effective format per scope: prefix, padding, range, reset and fiscal year.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="nsc_beta_po">nsc_beta_po</i></div><div class="col "><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>uuid</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>branch_id</span><em>uuid</em><i title="br_01">br_01</i></div><div class="col "><span>department_id</span><em>uuid</em><i title="—">—</i></div><div class="col "><span>sequence_code</span><em>varchar(100)</em><i title="PURCHASE_ORDER">PURCHASE_ORDER</i></div><div class="col "><span>config_key</span><em>varchar(300)</em><i title="t_001:c_BETA:br_01:-:PURCHASE_ORDER">t_001:c_BETA:br_01:-:PURCHASE_ORDER</i></div><div class="col "><span>prefix</span><em>varchar(50)</em><i title="PO-">PO-</i></div><div class="col "><span>padding</span><em>int</em><i title="6">6</i></div><div class="col "><span>max_number</span><em>bigint</em><i title="999999">999999</i></div><div class="col "><span>reset_policy</span><em>enum</em><i title="YEARLY">YEARLY</i></div><div class="col "><span>fiscal_year_start_month</span><em>int</em><i title="7">7</i></div><div class="col "><span>config_version</span><em>bigint</em><i title="5">5</i></div></div>
+    <div class="keys">UQ(config_key) · IX(tenant, company, sequence_code) · missing row = 409</div>
+  </article><article class="tbl map">
+    <div class="tbl-h"><b>number_sequence_counter</b><span>atomic state</span></div>
+    <p>One counter per scope and period; allocation is one UPDATE … RETURNING.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="nscnt_77a1">nscnt_77a1</i></div><div class="col "><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>uuid</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>sequence_code</span><em>varchar(100)</em><i title="PURCHASE_ORDER">PURCHASE_ORDER</i></div><div class="col "><span>counter_key</span><em>varchar(400)</em><i title="t_001:c_BETA:br_01:-:PURCHASE_ORDER:FY2026-27">t_001:c_BETA:br_01:-:PURCHASE_ORDER:FY2026-27</i></div><div class="col "><span>period_key</span><em>varchar(50)</em><i title="FY2026-27">FY2026-27</i></div><div class="col "><span>current_value</span><em>bigint</em><i title="12">12</i></div><div class="col "><span>last_allocated_at</span><em>timestamptz</em><i title="2026-10-04T09:12:00.000Z">2026-10-04</i></div></div>
+    <div class="keys">UQ(counter_key) · IX(tenant, company, sequence_code) · no read-modify-write</div>
+  </article><article class="tbl map">
+    <div class="tbl-h"><b>number_sequence_reservation</b><span>issued ledger</span></div>
+    <p>Every issued number and its lifecycle: RESERVED, CONSUMED, VOID.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="res_8fd2">res_8fd2</i></div><div class="col "><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>uuid</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>sequence_code</span><em>varchar(100)</em><i title="PURCHASE_ORDER">PURCHASE_ORDER</i></div><div class="col fk"><span>counter_id</span><em>uuid</em><i title="nscnt_77a1">nscnt_77a1</i></div><div class="col "><span>request_id</span><em>varchar(200)</em><i title="req_8fd2">req_8fd2</i></div><div class="col "><span>number</span><em>varchar(100)</em><i title="PO-FY2026-27-000012">PO-FY2026-27-000012</i></div><div class="col "><span>sequence_value</span><em>bigint</em><i title="12">12</i></div><div class="col "><span>period_key</span><em>varchar(50)</em><i title="FY2026-27">FY2026-27</i></div><div class="col "><span>status</span><em>enum</em><i title="CONSUMED">CONSUMED</i></div><div class="col "><span>document_type</span><em>varchar(100)</em><i title="PurchaseOrder">PurchaseOrder</i></div><div class="col "><span>document_id</span><em>varchar(200)</em><i title="po_55">po_55</i></div><div class="col "><span>voided_at</span><em>timestamptz</em><i title="—">—</i></div></div>
+    <div class="keys">UQ(tenant, company, request_id) · UQ(tenant, company, number) · IX(sequence_code, status)</div>
+  </article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>generate()</b><span>The caller asks for the next number with a sequence code plus its own requestId, which becomes the retry handle.</span></div></li><li><div class="num">02</div><div class="step"><b>Resolve format</b><span>Load prefix, padding, range and reset by config_key. No matching row means 409 + alert - a default format is never guessed.</span></div></li><li><div class="num">03</div><div class="step"><b>Period key</b><span>Compute the period from reset_policy plus fiscal_year_start_month, so a July fiscal year is not treated as calendar January.</span></div></li><li><div class="num">04</div><div class="step"><b>Allocate</b><span>One UPDATE ... RETURNING on the counter row. The database serialises concurrent callers; there is no read-modify-write race.</span></div></li><li><div class="num">05</div><div class="step"><b>Reserve</b><span>Render prefix, suffix, padding and period into the number, INSERT the reservation as RESERVED, and return the number with its id.</span></div></li><li><div class="num">06</div><div class="step"><b>consume()</b><span>When the document is saved: the document row and a CAS RESERVED to CONSUMED commit in the same transaction.</span></div></li><li><div class="num">07</div><div class="step"><b>void()</b><span>Cancelled before use: CAS RESERVED to VOID with a reason. CONSUMED cannot be voided, and a VOID number is never re-issued.</span></div></li><li><div class="num">08</div><div class="step"><b>Failure</b><span>Sequence cap reached or a lost race: 409 plus alert. A repeat carrying the same requestId returns the original reservation.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A format projection, an atomic counter and a reservation ledger for business numbers.</p></div>
+      <div class="note-block"><b>Short note</b><p>One UPDATE … RETURNING per number. No SELECT MAX + 1, no Redis counter, no reuse of a VOID.</p></div><div class="note-block"><b>Dependencies</b><p>03 · Lock (counter lock) · 20 · Configuration (format snapshot).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Numbering looks simple until two people create a purchase order at the same moment. We do not read the last number and add one. We execute a single UPDATE … RETURNING on a counter row unique per scope and period, so the database serializes allocation for us. The format — prefix, padding, fiscal-year period — comes from a projected configuration and is never invented. The value is written as a RESERVED reservation and handed back with its id. When the document is saved, consume moves it to CONSUMED in the same transaction. If the document is cancelled, void marks it VOID and it is never issued again. The request id makes a retry return the same reservation instead of burning a number.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>The counter is the truth, the format is configuration, the ledger is history.</p>
+      <p class="watch"><b>Watch out</b>Missing config or max reached is a 409 plus an alert — never a guessed default.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="13-numbering.html">13-numbering.html</a></span><span>Sheet 15 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s14">
+  <header class="svc-head">
+    <div class="svc-no">14</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 14 of 22</p>
+      <h2>Notifications<em>multi-channel delivery</em></h2>
+      <p class="role">Accepts a request, renders once, delivers per recipient and channel, and settles every gateway attempt.</p>
+      <div class="pills"><span><b>DB</b>7 tables</span><span><b>Entry</b>port only · no HTTP</span><span><b>Failure</b>retry · suppress</span><span><b>Depends on</b>04 · Background Jobs (dispatch jobs) · 12 · Message Resolver (message codes) · 20 · Configuration (template projection) · 01 · Cache.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 16 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+<section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>7 tables · all columns</span></div>
+      <div class="rel">
+        <span><b>notifications</b> 1─n <b>deliveries</b> 1─n <b>attempts</b></span>
+        <span><b>template_config</b> → deliveries · <b>schedules</b> 1─n <b>executions</b> → notifications</span>
+        <span><b>suppressions</b> ⇢ deliveries · checked before every send</span>
+      </div>
+      <p class="cmap-note">All columns of all seven tables. Types, defaults and enums: 14-notification.html.</p>
+      <div class="cmap">
+        <div class="cmap-row">
+          <div class="cmap-h"><b>notifications</b><span>request</span></div>
+          <div class="cmap-cols"><b class="pk">id</b> · tenant_id · company_id · notification_no · source_module · source_document_type · source_document_id · notification_type · priority · payload · status · correlation_id · idempotency_key · created_at · updated_at</div>
+          <div class="cmap-keys">UQ(tenant, company, notification_no) · partial UQ(tenant, company, idempotency_key) · IX(tenant, company, created_at) · IX(source_module, source_document_type, source_document_id)</div>
+        </div>
+        <div class="cmap-row">
+          <div class="cmap-h"><b>notification_deliveries</b><span>delivery unit</span></div>
+          <div class="cmap-cols"><b class="pk">id</b> · <b class="fk">notification_id</b> · tenant_id · company_id · channel · recipient_type · recipient_reference · recipient_name · destination · recipient_data · template_ref · language_code · rendered_subject · rendered_content · status · attempt_count · max_attempts · next_retry_at · claim_token · lease_until · accepted_at · delivered_at · failed_at · failure_code · failure_reason · created_at · updated_at</div>
+          <div class="cmap-keys">FK → notifications.id · IX(notification_id, status) · partial IX(status, next_retry_at) · SKIP LOCKED claim · IX(tenant, company, created_at)</div>
+        </div>
+        <div class="cmap-row">
+          <div class="cmap-h"><b>notification_attempts</b><span>gateway ledger</span></div>
+          <div class="cmap-cols"><b class="pk">id</b> · <b class="fk">delivery_id</b> · tenant_id · company_id · attempt_no · provider_code · provider_message_id · provider_response · outcome · error_code · error_message · started_at · completed_at · created_at</div>
+          <div class="cmap-keys">UQ(delivery_id, attempt_no) · IX(delivery_id, attempt_no) · IX(provider_message_id) · IX(tenant, company, started_at)</div>
+        </div>
+        <div class="cmap-row">
+          <div class="cmap-h"><b>notification_template_config</b><span>projection</span></div>
+          <div class="cmap-cols"><b class="pk">id</b> · tenant_id · company_id · template_code · channel · language_code · subject · body · variable_schema · template_version · config_version · is_active · synced_at</div>
+          <div class="cmap-keys">UQ(tenant, company, template_code, channel, language_code) · IX(tenant, company, channel, is_active) · IX(tenant, company, config_version)</div>
+        </div>
+        <div class="cmap-row">
+          <div class="cmap-h"><b>notification_schedules</b><span>scheduling</span></div>
+          <div class="cmap-cols"><b class="pk">id</b> · tenant_id · company_id · schedule_key · source_module · schedule_type · notification_definition · recurring_rule · timezone · next_execution_at · status · created_at · updated_at</div>
+          <div class="cmap-keys">UQ(tenant, company, schedule_key) · IX(tenant, company, status) · IX(next_execution_at)</div>
+        </div>
+        <div class="cmap-row">
+          <div class="cmap-h"><b>notification_schedule_executions</b><span>occurrence</span></div>
+          <div class="cmap-cols"><b class="pk">id</b> · <b class="fk">schedule_id</b> · tenant_id · company_id · execution_key · <b class="fk">notification_id</b> · scheduled_for · status · executed_at · created_at · updated_at</div>
+          <div class="cmap-keys">FK → notification_schedules.id · FK → notifications.id · UQ(schedule_id, execution_key) · IX(schedule_id, scheduled_for)</div>
+        </div>
+        <div class="cmap-row">
+          <div class="cmap-h"><b>notification_suppressions</b><span>governance</span></div>
+          <div class="cmap-cols"><b class="pk">id</b> · tenant_id · company_id · channel · address_hash · address_enc · reason · provider_code · expires_at · created_at · created_by</div>
+          <div class="cmap-keys">UQ(tenant, company, channel, address_hash) · IX(tenant, company, channel) · expires_at NULL = permanent</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>request()</b><span>Called by the business module through NotificationPort inside its transaction, with recipients and destinations already resolved - or appended as an outbox event.</span></div></li><li><div class="num">02</div><div class="step"><b>Dedupe</b><span>Event path only: Inbox.receive dedupes on consumer notification.request + event id. DUPLICATE or BUSY returns without doing anything.</span></div></li><li><div class="num">03</div><div class="step"><b>Validate</b><span>Check scope, channels, destinations and variables against the template variable_schema. A bad request fails here, before any send.</span></div></li><li><div class="num">04</div><div class="step"><b>Claim key</b><span>Claim the idempotency key in the same transaction; a repeat returns the stored notificationId instead of creating a second notification.</span></div></li><li><div class="num">05</div><div class="step"><b>Template</b><span>Cache keyed with config_version gives one indexed read of notification_template_config. A missing row is a hard failure, never a default.</span></div></li><li><div class="num">06</div><div class="step"><b>Render</b><span>Render once, then store subject and body on every delivery, so a later template edit cannot rewrite what was sent.</span></div></li><li><div class="num">07</div><div class="step"><b>Persist</b><span>One transaction writes the notification and one delivery per recipient and channel; the schedule row when recurring. Numbering supplies notification_no; then one idempotent dispatch submit to Background Jobs (04) is sent and the caller gets ACCEPTED.</span></div></li><li><div class="num">08</div><div class="step"><b>Deliver</b><span>The worker runs as a handler registered with Background Jobs (04): its job row carries only the delivery id; the worker claims due deliveries with SKIP LOCKED + lease, commits that claim, and only then calls the gateway outside the transaction.</span></div></li><li><div class="num">09</div><div class="step"><b>Settle</b><span>PENDING to PROCESSING to ACCEPTED to DELIVERED by compare-and-set; a retryable error sets RETRY_WAIT, a permanent or exhausted one sets FAILED.</span></div></li><li><div class="num">10</div><div class="step"><b>Callback</b><span>The provider calls back: verify the signature, dedupe on the provider event id, apply the result, recompute the summary row.</span></div></li><li><div class="num">11</div><div class="step"><b>Suppress</b><span>Check notification_suppressions before every send. A suppressed address wins over everything, including mandatory notification types.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A request-to-delivery pipeline with rendered snapshots, per-channel state and attempt history.</p></div>
+      <div class="note-block"><b>Short note</b><p>No transaction across a gateway call. ACCEPTED is ours; DELIVERED comes from the provider.</p></div><div class="note-block"><b>Dependencies</b><p>04 · Background Jobs (dispatch jobs) · 12 · Message Resolver (message codes) · 20 · Configuration (template projection) · 01 · Cache.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Notifications are where a business fact becomes a message to a person, and the important word is attempt. The business module calls request inside its transaction with recipients and destinations already resolved, or it appends its event to the outbox and the consumer turns that event into the same call under one inbox key. We validate the template and variables, claim the idempotency key, render once, and write the notification and one delivery per recipient and channel, all in one transaction; the dispatch wake-up is one idempotent Background Jobs (04) submit keyed to the notification id. That gives us ACCEPTED. The worker claims due deliveries, commits the claim, and only then calls the gateway outside the transaction. Results settle by compare-and-swap, retries use bounded backoff, and provider callbacks return through the inbox. ACCEPTED is not DELIVERED: delivery is only confirmed by the provider. Suppression outranks everything.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Persist first, render once, send outside the transaction, settle every attempt.</p>
+      <p class="watch"><b>Watch out</b>PII is encrypted, and suppressed addresses win even for mandatory types.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="14-notification.html">14-notification.html</a></span><span>Sheet 16 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s15">
+  <header class="svc-head">
+    <div class="svc-no">15</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 15 of 22</p>
+      <h2>Saga<em>orchestrated long-running processes</em></h2>
+      <p class="role">A durable orchestrator for work that spans modules and time: plan snapshot, step queue, reverse compensation.</p>
+      <div class="pills"><span><b>DB</b>3 state tables + own saga_inbox / saga_outbox</span><span><b>Port</b>SagaPort</span><span><b>Failure</b>compensate</span><span><b>Depends on</b>03 · Lock · own ledgers</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 17 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>3 Saga-owned tables · shared Inbox and Outbox</span></div>
+      <article class="tbl map">
+    <div class="tbl-h"><b>saga_plan_config</b><span>projection</span></div>
+    <p>One effective plan per scope, event and version; read-only configuration.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="pc_gr_base">pc_gr_base</i></div><div class="col "><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>uuid</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>saga_key</span><em>varchar(150)</em><i title="goods_receipt">goods_receipt</i></div><div class="col "><span>event_name</span><em>varchar</em><i title="inventory.grn.created">inventory.grn.created</i></div><div class="col "><span>event_version</span><em>int</em><i title="1">1</i></div><div class="col "><span>plan</span><em>jsonb</em><i title="{key,version,start,steps…}">{key,version,start,steps…}</i></div><div class="col "><span>config_version</span><em>bigint</em><i title="1188">1188</i></div><div class="col "><span>is_active</span><em>boolean</em><i title="1">1</i></div></div>
+    <div class="keys">UQ(tenant, company, saga_key, event_name, event_version) · IX(event, version, active)</div>
+  </article><article class="tbl map">
+    <div class="tbl-h"><b>saga_instances</b><span>live state</span></div>
+    <p>One live row per correlation key; snapshot, cursor and status.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="inst_77a1">inst_77a1</i></div><div class="col "><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col "><span>company_id</span><em>uuid</em><i title="c_BETA">c_BETA</i></div><div class="col "><span>saga_key</span><em>varchar</em><i title="goods_receipt">goods_receipt</i></div><div class="col fk"><span>plan_config_id</span><em>uuid</em><i title="pc_gr_base">pc_gr_base</i></div><div class="col "><span>correlation_id</span><em>varchar(200)</em><i title="GRN:grn_77">GRN:grn_77</i></div><div class="col "><span>live_key</span><em>varchar</em><i title="—">—</i></div><div class="col "><span>status</span><em>enum</em><i title="COMPENSATED">COMPENSATED</i></div><div class="col "><span>plan</span><em>jsonb</em><i title="[valuate,post_stock,accrue]">[valuate,post_stock,accrue]</i></div><div class="col "><span>context</span><em>jsonb</em><i title="{grnId:grn_77}">{grnId:grn_77}</i></div><div class="col "><span>cursor</span><em>jsonb</em><i title="3">3</i></div><div class="col "><span>deadline_at</span><em>timestamptz</em><i title="—">—</i></div><div class="col "><span>version</span><em>int</em><i title="3">3</i></div></div>
+    <div class="keys">UQ(live_key) while live · IX(tenant, company, status) · live_key NULL once terminal</div>
+  </article><article class="tbl map">
+    <div class="tbl-h"><b>saga_steps</b><span>queue + audit</span></div>
+    <p>Durable step queue; the row id is the action idempotency key.</p>
+    <div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="stp_acc3f1">stp_acc3f1</i></div><div class="col fk"><span>instance_id</span><em>uuid</em><i title="inst_77a1">inst_77a1</i></div><div class="col "><span>step_id</span><em>varchar(150)</em><i title="accrue">accrue</i></div><div class="col "><span>kind</span><em>enum</em><i title="DO">DO</i></div><div class="col "><span>action</span><em>varchar(200)</em><i title="finance.accrueGrn">finance.accrueGrn</i></div><div class="col "><span>status</span><em>enum</em><i title="FAILED">FAILED</i></div><div class="col "><span>attempts</span><em>int</em><i title="1">1</i></div><div class="col "><span>run_at</span><em>timestamptz</em><i title="2026-10-04T09:44:00.000Z">2026-10-04</i></div><div class="col "><span>locked_by</span><em>varchar(150)</em><i title="—">—</i></div><div class="col "><span>lock_until</span><em>timestamptz</em><i title="—">—</i></div><div class="col "><span>input</span><em>jsonb</em><i title="{grnId:grn_77}">{grnId:grn_77}</i></div><div class="col "><span>output</span><em>jsonb</em><i title="—">—</i></div></div>
+    <div class="keys">UQ(instance_id, step_id, kind) · IX(status, run_at) · claim SKIP LOCKED + lease</div>
+  </article><div class="tbl shared"><div class="tbl-h"><b>Saga-owned ledgers</b><span>saga_inbox + saga_outbox</span></div><p>Saga dedupes in its own saga_inbox (consumer_key = saga:&lt;saga_key&gt;); early events are BUFFER rows in saga_steps. Lifecycle and completion events append to saga_outbox — same invariants as Outbox 10, saga-scoped, published by the saga's own dispatcher; the business outbox_messages ledger never carries saga churn.</p></div>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps">
+        <li><div class="num">01</div><div class="step"><b>accept(envelope)</b><span>SagaPort takes the event and claims one row in the platform Inbox (07), keyed by consumer key + message id. A duplicate stops right here.</span></div></li><li><div class="num">02</div><div class="step"><b>Match plan</b><span>Find the ACTIVE plan for this event_name and event_version, honour its requires / when filter, and render the correlation key.</span></div></li><li><div class="num">03</div><div class="step"><b>Start or advance</b><span>No live instance: create one with a snapshot of the plan, cursor 0 and a unique live_key. Otherwise advance the existing cursor.</span></div></li><li><div class="num">04</div><div class="step"><b>Enqueue</b><span>Write one PENDING step row at a time; early matching events are BUFFER rows in saga_steps.</span></div></li><li><div class="num">05</div><div class="step"><b>Claim</b><span>A worker claims runnable steps with SKIP LOCKED plus a lease, taking its turns fairly across companies.</span></div></li><li><div class="num">06</div><div class="step"><b>Run</b><span>Call SAGA_ACTION.do(ctx) with idempotencyKey = the step row id, so a retried step cannot execute its action twice.</span></div></li><li><div class="num">07</div><div class="step"><b>Settle</b><span>Compare-and-set the row to DONE with its output. Technical error retries with backoff; a business failure starts compensation.</span></div></li><li><div class="num">08</div><div class="step"><b>Wait or complete</b><span>A WAIT row parks until the matching event or timeout arrives. The last step sets COMPLETED and emits onComplete into Outbox 10.</span></div></li><li><div class="num">09</div><div class="step"><b>Compensate</b><span>UNDO rows run in reverse completion order. All succeed → COMPENSATED; one keeps failing → FAILED_MANUAL plus an alert.</span></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>A plan-driven orchestrator with a durable step queue and reverse compensation.</p></div>
+      <div class="note-block"><b>Short note</b><p>Step row id is the idempotency key. Compensation writes reversal records; a pivot means forward only.</p></div><div class="note-block"><b>Dependencies</b><p>Own saga_outbox / saga_inbox (10/11 invariants, saga-scoped) · 03 · Lock (step leases) · 13 · Numbering (business documents).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Saga is for work that cannot fit in one database transaction: it spans modules and time. The saga consumer claims the event through its own saga_inbox (consumer_key = saga:<key>, same invariants as Inbox 07); early events are buffered as saga_steps BUFFER rows. We match an active plan, render the correlation key, and either start an instance with a snapshot of that plan or advance an existing one. The step queue is durable: one row per step, and the row id is the idempotency key given to the business action. The worker claims with SKIP LOCKED and a lease, so a crash frees the step for the next tick. Success settles DONE; a technical error retries; a business failure flips to COMPENSATING and runs the undo steps in reverse. No two-phase commit: at-least-once plus idempotency plus compensation is the contract.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Orchestrate with a durable queue, compensate in reverse.</p>
+      <p class="watch"><b>Watch out</b>A running action is never killed. An undo that keeps failing parks FAILED_MANUAL.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="15-saga.html">15-saga.html</a></span><span>Sheet 17 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s16">
+  <header class="svc-head">
+    <div class="svc-no">16</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 16 of 22</p>
+      <h2>Context<em>CLS tenancy boundary + replica port</em></h2>
+      <p class="role">The tenancy trust boundary: tenant/company/actor/correlation live in CLS — every layer reads ids instead of threading parameters — plus the read-replica port.</p>
+      <div class="pills"><span><b>DB</b>none — in-process</span><span><b>Port</b>RequestContextPort · PrismaReadPort</span><span><b>Failure</b>fail-closed in multi</span><span><b>Depends on</b>None — everything else restores through it; the Prisma client comes from src/infrastructure.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 18 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>CLS keyspace, no tables</span></div>
+      <div class="keybox"><span>CLS store shape</span><code>tenantId · companyId · userId · requestId · correlationId · VerifiedIdentity</code></div><div class="tbl none"><div class="tbl-h"><b>No table — by design</b><span>in-process context</span></div><p>The context lives and dies with the request; background entries restore it explicitly through run(patch, fn).</p><div class="facts"><div><b>Request path</b><span> TenancyAuthGuard seeds CLS</span></div><div><b>Worker entry</b><span>run(patch, fn) restores it</span></div><div><b>Reads</b><span>get() / require() / getTenantId()</span></div><div><b>Replica reads</b><span>PrismaReadPort, write-pool fallback</span></div><div><b>set()</b><span>never on the request path</span></div><div><b>Scope</b><span>single trusts headers; multi verifies JWT</span></div></div></div>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>HTTP entry</b><span>RequestIdInterceptor creates one CLS context: requestId, x-correlation-id.</span></div></li><li><div class="num">02</div><div class="step"><b>TenancyAuthGuard</b><span>Single = pass-through headers; multi = verify JWT, stash VerifiedIdentity. Missing/invalid → 401/403.</span></div></li><li><div class="num">03</div><div class="step"><b>Read anywhere</b><span>get() / require() / getTenantId() — no param threading; never set() on the request path.</span></div></li><li><div class="num">04</div><div class="step"><b>Background entry</b><span>run(patch, fn) restores tenant/company/correlation for workers; require() throws if forgotten.</span></div></li><li><div class="num">05</div><div class="step"><b>Replica reads</b><span>Query repositories inject PrismaReadPort — replica pool, write-pool fallback.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>Tenancy identity rides CLS; the request path never set()s and business code never threads ids.</p></div>
+      <div class="note-block"><b>Short note</b><p>A worker entry that forgets run() fails fast — require() throws.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>None — everything else restores through it; the Prisma client comes from src/infrastructure.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Context is the quiet layer every other service leans on. The guard seeds tenant, company, actor and correlation into CLS once; after that every layer reads ids instead of passing them, and nothing can accidentally mix tenants. Background entries — jobs, inbox handlers, re-dispatch — restore the context explicitly with run(); if a worker forgets, require() throws immediately rather than writing cross-tenant rows. Query repositories get a replica port so heavy reads leave the write pool.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Identity once, read everywhere, never set() on the request path.</p>
+      <p class="watch"><b>Watch out</b>Never read tenant/company from params or body — CLS is the only source.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="16-context.html">16-context.html</a></span><span>Sheet 18 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s17">
+  <header class="svc-head">
+    <div class="svc-no">17</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 17 of 22</p>
+      <h2>Import<em>S3 → parse → validate → execute, each stage locked</em></h2>
+      <p class="role">The generic bulk-import pipeline: presigned upload, parse, column mapping, validation and execution into any aggregate — each stage locked, idempotent and reconcilable.</p>
+      <div class="pills"><span><b>DB</b>2 tables (+ 21 ledger)</span><span><b>Port</b>ImportHandler (domain contract)</span><span><b>Failure</b>token-fenced rows</span><span><b>Depends on</b>21 · Storage (presign + ledger) · 03 · Lock (stage lock) · 04 · Background Jobs (stage jobs) · 10 · Outbox (executed events) · 13 · Numbering (created documents).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 19 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>run + per-row state</span></div>
+      <article class="tbl detail"><div class="tbl-h"><b>import_jobs</b><span>run header</span></div><p>One row per run: descriptor snapshot, stage state machine, counters, stage lease.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="imp_8f21">imp_8f21</i></div><div class="col"><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col"><span>job_no</span><em>varchar</em><i title="IMP-FY2026-27-000118">IMP-FY2026-27-000118</i></div><div class="col"><span>entity_key</span><em>varchar</em><i title="PROCUREMENT.PO">PROCUREMENT.PO</i></div><div class="col"><span>status</span><em>enum</em><i title="COMPLETED_WITH_ERRORS">COMPLETED_WITH_ERRORS</i></div><div class="col"><span>descriptor_version</span><em>int</em><i title="4">4</i></div><div class="col"><span>descriptor_snapshot</span><em>jsonb</em><i title="{columns:[...],entity:PO,v:4}">{columns:[...],entity:PO,v:4}</i></div><div class="col"><span>column_mapping</span><em>jsonb</em><i title="{supplier:supplierCode,qty:quantity}">{supplier:supplierCode,qty:quantity}</i></div><div class="col"><span>status_history</span><em>jsonb</em><i title="[{st:PARSING,at:...}]">[{st:PARSING,at:...}]</i></div><div class="col"><span>total_rows</span><em>int</em><i title="250">250</i></div><div class="col"><span>valid_rows</span><em>int</em><i title="230">230</i></div><div class="col"><span>invalid_rows</span><em>int</em><i title="20">20</i></div><div class="col"><span>applied_rows</span><em>int</em><i title="228">228</i></div><div class="col"><span>failed_rows</span><em>int</em><i title="2">2</i></div><div class="col"><span>cancel_requested</span><em>boolean</em><i title="FALSE">FALSE</i></div><div class="col"><span>source_storage_object_id</span><em>uuid</em><i title="sto_1a2">sto_1a2</i></div><div class="col"><span>error_report_storage_object_id</span><em>uuid</em><i title="sto_9z8">sto_9z8</i></div><div class="col"><span>options</span><em>int</em><i title="{onDuplicate:SKIP}">{onDuplicate:SKIP}</i></div><div class="col"><span>requested_by</span><em>varchar</em><i title="u_1082">u_1082</i></div><div class="col"><span>trace_id</span><em>uuid</em><i title="corr_9d">corr_9d</i></div><div class="col"><span>build_sha</span><em>varchar</em><i title="a1b2c3">a1b2c3</i></div><div class="col"><span>heartbeat_at</span><em>timestamptz</em><i title="2026-10-04T09:01:00.000Z">2026-10-04</i></div><div class="col"><span>locked_until</span><em>timestamptz</em><i title="—">—</i></div><div class="col"><span>locked_by</span><em>varchar</em><i title="—">—</i></div><div class="col"><span>version</span><em>int</em><i title="7">7</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:04:00.000Z">2026-10-04</i></div><div class="col"><span>completed_at</span><em>timestamptz</em><i title="2026-10-04T09:04:00.000Z">2026-10-04</i></div></div><div class="keys">UQ(tenantId, jobNo) · every read tenant-scoped · UQ(tenantId, jobNo) — the human import number · IX(status, heartbeatAt) companion counters · IX(status, heartbeatAt) — liveness of a long stage</div></article><article class="tbl detail"><div class="tbl-h"><b>import_job_rows</b><span>row state</span></div><p>Per-row validation and execution state with a token-fenced settle.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="imr_77c1">imr_77c1</i></div><div class="col"><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col fk"><span>import_job_id</span><em>uuid</em><i title="imp_8f21">imp_8f21</i></div><div class="col"><span>row_number</span><em>int</em><i title="12">12</i></div><div class="col"><span>raw_payload</span><em>jsonb</em><i title="{supplier:ACME,qty:5,unit:PCS}">{supplier:ACME,qty:5,unit:PCS}</i></div><div class="col"><span>mapped_payload</span><em>jsonb</em><i title="{supplierCode:ACME,quantity:5}">{supplierCode:ACME,quantity:5}</i></div><div class="col"><span>validation_status</span><em>enum</em><i title="VALID">VALID</i></div><div class="col"><span>execution_status</span><em>enum</em><i title="APPLIED">APPLIED</i></div><div class="col"><span>execution_claim_token</span><em>varchar</em><i title="ct_31ab">ct_31ab</i></div><div class="col"><span>validation_errors</span><em>int</em><i title="—">—</i></div><div class="col"><span>error_message</span><em>text</em><i title="—">—</i></div><div class="col"><span>entity_id</span><em>uuid</em><i title="po_55">po_55</i></div><div class="col"><span>secondary_entity_ids</span><em>varchar</em><i title="[po_line_1]">[po_line_1]</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:00:20.000Z">2026-10-04</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:02:00.000Z">2026-10-04</i></div><div class="col"><span>processed_at</span><em>timestamptz</em><i title="2026-10-04T09:02:00.000Z">2026-10-04</i></div></div><div class="keys">UQ(importJobId, rowNumber) — position in the source file</div></article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>presign</b><span>POST /import/uploads → createPresignedUpload + storage_objects row; the browser PUTs to S3.</span></div></li><li><div class="num">02</div><div class="step"><b>create job</b><span>POST /import/jobs @Idempotent() — descriptor snapshot + parse stage as one 04 job (submit_key = fileId:stage).</span></div></li><li><div class="num">03</div><div class="step"><b>parse</b><span>Parser reads the file, proposes the column mapping; PATCH /:id/mapping confirms it.</span></div></li><li><div class="num">04</div><div class="step"><b>validate</b><span>Chunks of 500: structural checks + handler.validateBatch → VALID | INVALID | DUPLICATE.</span></div></li><li><div class="num">05</div><div class="step"><b>execute</b><span>StageLock.acquire → claimForExecution → re-validate staleness → handler.executeBatch per chunk → token-fenced apply → recount.</span></div></li><li><div class="num">06</div><div class="step"><b>finish</b><span>COMPLETED | COMPLETED_WITH_ERRORS | FAILED + outbox event; error report written back to Storage.</span></div></li><li><div class="num">07</div><div class="step"><b>reconcile</b><span>Orphaned stages are resumed via lock takeover; retention purges old sources and rows.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>Each stage of the pipeline is one locked, idempotent job; the domain’s handler owns every row write.</p></div>
+      <div class="note-block"><b>Short note</b><p>Import never writes aggregates itself — one domain transaction per row, owned by the handler.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>21 · Storage (presign + ledger) · 03 · Lock (stage lock) · 04 · Background Jobs (stage jobs) · 10 · Outbox (executed events) · 13 · Numbering (created documents).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Import is a pipeline, not a bulk writer. The file lands in S3 through a presigned PUT; the job snapshots its descriptor so a later code change cannot reinterpret a running import. Every stage — parse, validate, execute — is a single idempotent job in Background Jobs under a stage lock, so a crashed stage is a takeover candidate, not a mystery. Validation and execution are chunked; execution runs the domain’s own handler one transaction per row, fenced by a claim token so a stale writer can never settle a row twice.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Stages are jobs; rows are token-fenced; the domain owns every write.</p>
+      <p class="watch"><b>Watch out</b>Never register a handler that bypasses row validation, and never persist S3 bytes in Postgres.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="17-import.html">17-import.html</a></span><span>Sheet 19 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s18">
+  <header class="svc-head">
+    <div class="svc-no">18</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 18 of 22</p>
+      <h2>Webhook<em>signed outbound + idempotent inbound</em></h2>
+      <p class="role">The HTTP-boundary crosser: outbox events fan out as signed per-subscription deliveries with retries and DLQ; inbound third-party callbacks are verified and handled idempotently.</p>
+      <div class="pills"><span><b>DB</b>2 tables</span><span><b>Port</b>WebhookTransportPort · InboundHandlerPort</span><span><b>Failure</b>circuit breaker</span><span><b>Depends on</b>10 · Outbox (event source) · 02 · Idempotency (inbound dedupe) · 04 · Background Jobs (delivery jobs) · 16 · Context · 22 · Observability (metrics).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 20 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>subscription + delivery ledgers</span></div>
+      <article class="tbl detail"><div class="tbl-h"><b>webhook_subscriptions</b><span>subscription</span></div><p>Subscriber endpoint, per-subscription HMAC secret, allowlisted event types.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="whs_2b7">whs_2b7</i></div><div class="col"><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col"><span>url</span><em>varchar</em><i title="https://partner.example.com/hooks/po">https://partner.example.com/hooks/po</i></div><div class="col"><span>secret</span><em>varchar</em><i title="whsec_****">whsec_****</i></div><div class="col"><span>event_types</span><em>varchar</em><i title="procurement.po.*">procurement.po.*</i></div><div class="col"><span>status</span><em>enum</em><i title="ACTIVE">ACTIVE</i></div><div class="col"><span>description</span><em>text</em><i title="Partner PO sync">Partner PO sync</i></div><div class="col"><span>consecutive_failures</span><em>int</em><i title="0">0</i></div><div class="col"><span>last_success_at</span><em>timestamptz</em><i title="2026-10-04T09:00:05.000Z">2026-10-04</i></div><div class="col"><span>last_failure_at</span><em>timestamptz</em><i title="—">—</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-01T05:00:00.000Z">2026-10-01</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:00:05.000Z">2026-10-04</i></div></div><div class="keys">—</div></article><article class="tbl detail"><div class="tbl-h"><b>webhook_deliveries</b><span>delivery state</span></div><p>One delivery per subscription × event; claim, backoff and outcome live here.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="whd_4c9">whd_4c9</i></div><div class="col"><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col fk"><span>subscription_id</span><em>uuid</em><i title="whs_2b7">whs_2b7</i></div><div class="col"><span>event_id</span><em>uuid</em><i title="evt_grn77">evt_grn77</i></div><div class="col"><span>event_type</span><em>varchar</em><i title="inventory.grn.created">inventory.grn.created</i></div><div class="col"><span>payload</span><em>jsonb</em><i title="{grnId:grn_77}">{grnId:grn_77}</i></div><div class="col"><span>status</span><em>enum</em><i title="DELIVERED">DELIVERED</i></div><div class="col"><span>attempt_count</span><em>int</em><i title="1">1</i></div><div class="col"><span>next_attempt_at</span><em>timestamptz</em><i title="—">—</i></div><div class="col"><span>claimed_at</span><em>timestamptz</em><i title="2026-10-04T09:00:04.000Z">2026-10-04</i></div><div class="col"><span>last_response_code</span><em>jsonb</em><i title="200">200</i></div><div class="col"><span>last_error</span><em>text</em><i title="—">—</i></div><div class="col"><span>delivered_at</span><em>timestamptz</em><i title="2026-10-04T09:00:05.000Z">2026-10-04</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:00:03.000Z">2026-10-04</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:00:05.000Z">2026-10-04</i></div></div><div class="keys">UQ(subscriptionId, eventId) — one delivery attempt series per event</div></article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>dispatch</b><span>An outbox event in the allowlist → findActiveSubscriptions → one delivery row each (UQ subscriptionId × eventId).</span></div></li><li><div class="num">02</div><div class="step"><b>delivery job</b><span>One 04 job per delivery; the worker claims PENDING → DELIVERING, signs the payload with the subscription secret.</span></div></li><li><div class="num">03</div><div class="step"><b>POST + settle</b><span>Transport POSTs with x-webhook-signature headers; outcome CAS → DELIVERED or retry with backoff.</span></div></li><li><div class="num">04</div><div class="step"><b>exhausted</b><span>Attempts gone → DEAD_LETTER; circuit breaker pauses the subscription after consecutive failures.</span></div></li><li><div class="num">05</div><div class="step"><b>inbound</b><span>POST /webhooks/inbound/:source — unauthenticated: verify(rawBody, signature) else InvalidWebhookSignatureError.</span></div></li><li><div class="num">06</div><div class="step"><b>inbound dedupe</b><span>IdempotencyPort.reserve(scope, key) gates the handler; replays answer the stored result.</span></div></li><li><div class="num">07</div><div class="step"><b>reconcile</b><span>Stuck DELIVERING rows reset; stale PENDING rows re-enqueue; manual redeliver is permission-checked.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>Outbound: one signed delivery per subscriber per event. Inbound: verify first, dedupe second, handle once.</p></div>
+      <div class="note-block"><b>Short note</b><p>Inbound routes are never @ApiBearerAuth() — trust is the HMAC signature plus idempotency.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>10 · Outbox (event source) · 02 · Idempotency (inbound dedupe) · 04 · Background Jobs (delivery jobs) · 16 · Context · 22 · Observability (metrics).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Webhook owns both directions of the HTTP boundary. Outbound, an allowlisted outbox event becomes one delivery row per subscriber; each delivery is a Background Jobs job that signs the payload with that subscriber’s secret and POSTs it. Outcomes settle by CAS; retries back off; the circuit breaker pauses a flapping subscriber. Inbound, third parties post to an unauthenticated route — the signature is verified before anything parses, then idempotency gates the handler so a repeated callback replays instead of double-processing.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Signature proves the sender; idempotency proves the first time.</p>
+      <p class="watch"><b>Watch out</b>Never trust inbound bodies before verify(), and never write DELIVERED outside the one use case.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="18-webhook.html">18-webhook.html</a></span><span>Sheet 20 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s19">
+  <header class="svc-head">
+    <div class="svc-no">19</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 19 of 22</p>
+      <h2>Audit<em>same-transaction redacted trail</em></h2>
+      <p class="role">Who-did-what-to-which-entity, recorded inside the same transaction as the change — redacted, capped and tenant-scoped.</p>
+      <div class="pills"><span><b>DB</b>1 table</span><span><b>Port</b>AuditPort</span><span><b>Failure</b>same-tx insert</span><span><b>Depends on</b>16 · Context (actor + tenancy from CLS).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 21 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>one trail table</span></div>
+      <article class="tbl detail"><div class="tbl-h"><b>audit_logs</b><span>same-tx trail</span></div><p>Who-did-what-to-which-entity, written in the change’s own transaction.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="aud_5e1">aud_5e1</i></div><div class="col"><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col"><span>company_id</span><em>uuid</em><i title="c_BETA">c_BETA</i></div><div class="col"><span>actor_type</span><em>enum</em><i title="USER">USER</i></div><div class="col"><span>actor_id</span><em>uuid</em><i title="u_1082">u_1082</i></div><div class="col"><span>action</span><em>varchar</em><i title="PURCHASE_ORDER.APPROVED">PURCHASE_ORDER.APPROVED</i></div><div class="col"><span>entity_type</span><em>varchar</em><i title="PurchaseOrder">PurchaseOrder</i></div><div class="col"><span>entity_id</span><em>uuid</em><i title="po_55">po_55</i></div><div class="col"><span>changes</span><em>jsonb</em><i title="{status:[DRAFT,APPROVED]}">{status:[DRAFT,APPROVED]}</i></div><div class="col"><span>request_id</span><em>uuid</em><i title="req_8fd2">req_8fd2</i></div><div class="col"><span>correlation_id</span><em>uuid</em><i title="corr_9d">corr_9d</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:00:01.000Z">2026-10-04</i></div></div><div class="keys">IX(entityType, entityId) — what was acted on · IX(entityType, entityId) — the concrete record</div></article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>record()</b><span>The caller passes action, entityType, entityId and the field changes — inside @Transactional.</span></div></li><li><div class="num">02</div><div class="step"><b>CLS fill</b><span>actorId, actorType, tenant/company, request and correlation ids come from CLS unless overridden.</span></div></li><li><div class="num">03</div><div class="step"><b>redact()</b><span>Sensitive keys → [redacted]; every field capped at 4000 chars.</span></div></li><li><div class="num">04</div><div class="step"><b>insert</b><span>tx.auditLog.create() — commits atomically with the change or not at all.</span></div></li><li><div class="num">05</div><div class="step"><b>query</b><span>IX(entityType, entityId) for the entity story; IX(createdAt) for the timeline.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>The audit row commits with the change it describes — same transaction, never after.</p></div>
+      <div class="note-block"><b>Short note</b><p>Redaction is the repository’s job — callers never scrub.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>16 · Context (actor + tenancy from CLS).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Audit has one rule that makes it trustworthy: the trail commits in the same transaction as the change. The caller describes what happened; the repository fills actor and tenancy from CLS, scrubs sensitive keys, caps the payload, and inserts inside that transaction. If the business write rolls back, the audit row never existed either — there is no window where a change lands without its story. Queries ride two indexes: the entity story and the time line.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>Same transaction or it did not happen.</p>
+      <p class="watch"><b>Watch out</b>Never write audit standalone, and never bypass redaction in the caller.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="19-audit.html">19-audit.html</a></span><span>Sheet 21 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s20">
+  <header class="svc-head">
+    <div class="svc-no">20</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 20 of 22</p>
+      <h2>Configuration<em>per-company settings resolution</em></h2>
+      <p class="role">Per-company settings — currency, thresholds, tolerances, active flag — resolved explicit id → CLS company → system default, joined into the caller’s transaction.</p>
+      <div class="pills"><span><b>DB</b>1 table</span><span><b>Port</b>CompanyConfigPort</span><span><b>Failure</b>404 in multi</span><span><b>Depends on</b>01 · Cache (config_version keys) · 16 · Context (CLS company).</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 22 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>one settings table</span></div>
+      <article class="tbl detail"><div class="tbl-h"><b>company_configs</b><span>settings</span></div><p>Per-company settings row; the resolution chain anchors here.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="cfg_beta">cfg_beta</i></div><div class="col"><span>company_id</span><em>uuid</em><i title="c_BETA">c_BETA</i></div><div class="col"><span>company_code</span><em>varchar</em><i title="BETA">BETA</i></div><div class="col"><span>company_name</span><em>varchar</em><i title="Beta Manufacturing">Beta Manufacturing</i></div><div class="col"><span>default_currency</span><em>varchar</em><i title="BDT">BDT</i></div><div class="col"><span>auto_approve_threshold</span><em>decimal</em><i title="50000.00">50000.00</i></div><div class="col"><span>over_receipt_tolerance</span><em>decimal</em><i title="2.5">2.5</i></div><div class="col"><span>is_active</span><em>boolean</em><i title="TRUE">TRUE</i></div><div class="col"><span>created_by</span><em>varchar</em><i title="u_1001">u_1001</i></div><div class="col"><span>updated_by</span><em>varchar</em><i title="u_1082">u_1082</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-09-01T04:00:00.000Z">2026-09-01</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T06:00:00.000Z">2026-10-04</i></div></div><div class="keys">UQ — one config row per company</div></article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>resolve</b><span>companyId ?? CLS company ?? DEFAULT_COMPANY_ID — the chain is explicit and testable.</span></div></li><li><div class="num">02</div><div class="step"><b>read in-tx</b><span>findUnique on the caller’s transaction — settings and business writes stay consistent.</span></div></li><li><div class="num">03</div><div class="step"><b>hit</b><span>Map to the typed CompanyConfig object the use case consumes.</span></div></li><li><div class="num">04</div><div class="step"><b>miss</b><span>Explicit/context id missing in multi mode → not-found, never silent defaults.</span></div></li><li><div class="num">05</div><div class="step"><b>cache</b><span>Results cache under 01 with config_version keys — one sync invalidates every cached value.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>Settings resolve through one explicit chain and join the caller’s transaction.</p></div>
+      <div class="note-block"><b>Short note</b><p>A missing explicit company row in multi mode is a 404 — never silent defaults.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>01 · Cache (config_version keys) · 16 · Context (CLS company).</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Configuration keeps one table and one rule: settings are resolved by an explicit chain — the caller’s id, then the CLS company, then the platform default — and the read joins the caller’s transaction, so an approval decision and the threshold it used commit together. Multi-tenant mode never falls back silently: a named company without a row is a 404. Cached results carry config_version, so the configuration application can invalidate every company’s cache with one bump.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>One chain, one transaction, one version key.</p>
+      <p class="watch"><b>Watch out</b>Never cache a resolution across companies, and never let policy read defaults it did not ask for.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="20-configuration.html">20-configuration.html</a></span><span>Sheet 22 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s21">
+  <header class="svc-head">
+    <div class="svc-no">21</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 21 of 22</p>
+      <h2>Storage<em>private S3 presigning; PUT only, never public</em></h2>
+      <p class="role">Private S3 access behind FileStoragePort: presigned PUT/GET, metadata and tenant-scoped keys — plus the storage_objects ledger that makes object existence durable.</p>
+      <div class="pills"><span><b>DB</b>1 ledger table</span><span><b>Port</b>FileStoragePort</span><span><b>Failure</b>advisory caps</span><span><b>Depends on</b>None — one port, one adapter; the S3 client lives in src/infrastructure.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 23 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>one ledger table</span></div>
+      <article class="tbl detail"><div class="tbl-h"><b>storage_objects</b><span>object ledger</span></div><p>The durable ledger of every object: key, purpose, scan status, expiry.</p><div class="cols"><div class="col pk"><span>id</span><em>uuid</em><i title="sto_1a2">sto_1a2</i></div><div class="col"><span>tenant_id</span><em>uuid</em><i title="t_001">t_001</i></div><div class="col"><span>storage_key</span><em>varchar</em><i title="tenants/t_001/imports/2026/10/imp_8f21.csv">tenants/t_001/imports/2026/10/imp_8f21.csv</i></div><div class="col"><span>purpose</span><em>enum</em><i title="IMPORT_SOURCE">IMPORT_SOURCE</i></div><div class="col"><span>content_type</span><em>varchar</em><i title="text/csv">text/csv</i></div><div class="col"><span>size_bytes</span><em>int</em><i title="48211">48211</i></div><div class="col"><span>checksum</span><em>text</em><i title="sha256:9f31cd…">sha256:9f31cd…</i></div><div class="col"><span>scan_status</span><em>enum</em><i title="CLEAN">CLEAN</i></div><div class="col"><span>expires_at</span><em>timestamptz</em><i title="2027-10-04T09:00:00.000Z">2027-10-04</i></div><div class="col"><span>created_at</span><em>timestamptz</em><i title="2026-10-04T09:00:00.000Z">2026-10-04</i></div><div class="col"><span>updated_at</span><em>timestamptz</em><i title="2026-10-04T09:00:05.000Z">2026-10-04</i></div></div><div class="keys">UQ(storageKey) — the opaque handle handed to callers</div></article>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>presign upload</b><span>createPresignedUpload(key, ttl, maxBytes?, contentTypes?) → the browser PUTs direct to S3.</span></div></li><li><div class="num">02</div><div class="step"><b>ledger row</b><span>storage_objects records key, purpose, scan status, expiry — the only durable record of the object.</span></div></li><li><div class="num">03</div><div class="step"><b>verify</b><span>The consumer checks getMetadata size/content-type — presign caps are advisory, not enforcement.</span></div></li><li><div class="num">04</div><div class="step"><b>read</b><span>Presigned GET for downloads; never a public read URL.</span></div></li><li><div class="num">05</div><div class="step"><b>purge</b><span>Expired objects are deleted; the ledger row goes with them.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>Presign the write, ledger the fact, verify after upload.</p></div>
+      <div class="note-block"><b>Short note</b><p>Presign caps are advisory — the consumer enforces size and type via metadata.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>None — one port, one adapter; the S3 client lives in src/infrastructure.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Storage is a thin seam over S3 with one table of bookkeeping. Callers never touch the S3 client; they ask for a presigned PUT and get a tenant-scoped key. The storage_objects row records that the object exists, why, whether it scanned clean, and when it expires — so the rest of the system queries a ledger instead of a bucket. Downloads are presigned GETs; nothing is ever publicly readable. Caps handed to presigning are advisory — import, the main consumer, verifies size and content type from the metadata after upload.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>The bucket holds bytes; the ledger holds truth.</p>
+      <p class="watch"><b>Watch out</b>Never store business state in S3, and never hand out a public URL.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="21-storage.html">21-storage.html</a></span><span>Sheet 23 / 24</span></footer>
+</section>
+
+
+<section class="sheet service" id="s22">
+  <header class="svc-head">
+    <div class="svc-no">22</div>
+    <div class="svc-title">
+      <p class="kicker">Common service · 22 of 22</p>
+      <h2>Observability<em>logger / metrics / health seams</em></h2>
+      <p class="role">Cross-cutting observation seams behind ports: structured logger, Prometheus metrics with the erp_ prefix, Sentry capture and the metrics endpoint — plus health registration for every dependency.</p>
+      <div class="pills"><span><b>DB</b>none</span><span><b>Port</b>LoggerPort · MetricsPort · ErrorTrackingPort</span><span><b>Failure</b>self-disabling</span><span><b>Depends on</b>None — the seam every service registers itself with, including 04 · Background Jobs.</span></div>
+    </div>
+    <div class="sheet-tag">SHEET 24 <span>/ 24</span></div>
+  </header>
+
+  <div class="svc-body">
+    <section class="pane pane-db">
+      <div class="pane-h"><h3>DB design</h3><span>no storage — emitted</span></div>
+      <div class="tbl none"><div class="tbl-h"><b>No table — by design</b><span>emitted, not stored</span></div><p>Console JSON, the Prometheus registry and Sentry hold the state; business tables keep their own history.</p><div class="facts"><div><b>Logger</b><span>console + [LEVEL] structured JSON</span></div><div><b>Metrics</b><span>own registry · app=erp-api · prefix erp_</span></div><div><b>Errors</b><span>Sentry withScope, self-disables without DSN</span></div><div><b>Exposition</b><span>GET /api/v1/metrics · @SkipTenancy()</span></div><div><b>Context</b><span>requestId/correlationId passed explicitly</span></div><div><b>Health</b><span>HealthCheckAdapter entries per dependency</span></div></div></div>
+    </section>
+
+    <section class="pane pane-flow">
+      <div class="pane-h"><h3>Execution flow</h3><span>one numbered hop per runtime call</span></div>
+      <ol class="steps"><li><div class="num">01</div><div class="step"><b>inject port</b><span>Services inject LoggerPort / MetricsPort / ErrorTrackingPort — never a client directly.</span></div></li><li><div class="num">02</div><div class="step"><b>log</b><span>console + [LEVEL] structured JSON; request logging via interceptor, never bodies.</span></div></li><li><div class="num">03</div><div class="step"><b>measure</b><span>Register counter/histogram/gauge first; unregistered names are rejected — cardinality stays deliberate.</span></div></li><li><div class="num">04</div><div class="step"><b>capture</b><span>Sentry withScope carries requestId/correlationId/tenantId; without a DSN it silently self-disables.</span></div></li><li><div class="num">05</div><div class="step"><b>expose</b><span>GET /api/v1/metrics renders the Prometheus exposition — @SkipTenancy().</span></div></li><li><div class="num">06</div><div class="step"><b>health</b><span>Every service registers its dependencies with HealthCheckAdapter.</span></div></li></ol>
+    </section>
+  </div>
+
+  <footer class="svc-notes">
+    <div class="notes-grid">
+      <div class="note-block"><b>Description</b><p>Ports in, seams out: the platform observes through one vocabulary.</p></div>
+      <div class="note-block"><b>Short note</b><p>It owns the seams, not the meanings — services name their own signals.</p></div>
+      <div class="note-block"><b>Dependencies</b><p>None — the seam every service registers itself with, including 04 · Background Jobs.</p></div>
+    </div>
+    <div class="speech">
+      <div class="speech-h"><b>Flow speech</b><span>≈60 seconds · walk the numbered steps</span></div>
+      <p>Observability is three ports and a controller. The logger emits structured JSON and never request bodies. The metrics port owns the registry and the erp_ prefix; a metric that was not registered cannot be incremented, which keeps cardinality a decision rather than an accident. Sentry wraps captures with request context and politely disables itself without a DSN. Every service — including Background Jobs — registers its dependencies with the health adapter, so /health answers for the whole platform, not just the web process.</p>
+    </div>
+    <div class="bottomline">
+      <p class="keyline"><b>Key line</b>One registry, one prefix, one exposition.</p>
+      <p class="watch"><b>Watch out</b>Never log bodies or secrets, and never create a second metrics registry.</p>
+    </div>
+  </footer>
+  <footer class="sheet-foot"><span>Common services 01–22 · DB design &amp; execution flow</span><span>Full column reference: <a href="22-observability.html">22-observability.html</a></span><span>Sheet 24 / 24</span></footer>
+</section>
+
+<script>
+(function(){
+  var b = document.querySelector('.toolbar button');
+  if (b) b.addEventListener('click', function(){ window.print(); });
+})();
+</script>
+</body>
+</html>
