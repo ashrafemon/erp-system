@@ -188,12 +188,17 @@ for (const s of SERVICES) {
   }
 }
 
+/**
+ * A reference to a service that has no sheet is a remark about something that
+ * does not exist yet, so it is printed by name only: its future number is not
+ * known and must not be invented here.
+ */
 function linkify(text) {
   return rich(text).replace(
     /\b(\d{1,2}[a-z]?)\s*·\s*([A-Z][A-Za-z/ ]{2,28})/g,
     (whole, num, rest) => {
       const file = ALIASES.get(`${num} · ${rest.trim()}`.toLowerCase());
-      return file ? `<a href='${file}'>${whole}</a>` : whole;
+      return file ? `<a href='${file}'>${whole}</a>` : rest.trim();
     },
   );
 }
