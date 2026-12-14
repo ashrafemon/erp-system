@@ -281,10 +281,12 @@ function renderSection(sec) {
     // Rows come in groups: a table name (with its purpose), a Field/Example
     // header, then one row per field.
     const groups = [];
-    for (const r of sec.rows) {
-      if (isTableName(r.b) && !TABLES.has(r.b)) {
-        groups.push({ table: r.b, purpose: r.c, rows: [] });
-      } else if (isTableName(r.b)) {
+    for (let i = 0; i < sec.rows.length; i += 1) {
+      const r = sec.rows[i];
+      const next = sec.rows[i + 1];
+      // a table header is a bare name whose next row is the Field/Example header;
+      // anything else with a name is a field row (message_type, created_at, …)
+      if (isTableName(r.b) && next && /^field$/i.test(next.b)) {
         groups.push({ table: r.b, purpose: r.c, rows: [] });
       } else if (/^field$/i.test(r.b)) {
         continue;
