@@ -87,9 +87,20 @@ function dbTables() {
     const rest = r.slice(2).map((x) => String(x ?? '').trim());
     if (b === 'example' && cur) cur.example = rest;
     else if (b === 'definition' && cur) cur.definition = rest;
-    else if (b === 'summary' && cur) cur.summary = rest.find(Boolean) || '';
+    else if (b === 'summary' && cur) {
+      cur.summary = rest.find(Boolean) || '';
+      const m = /Owned by ([^—]+?)\s*—/.exec(cur.summary);
+      cur.owner = m ? m[1].trim() : '';
+    }
     else if (isTableName(b) && rest.some(Boolean)) {
-      cur = { table: b, fields: rest.filter(Boolean), example: [], definition: [], summary: '' };
+      cur = {
+        table: b,
+        fields: rest.filter(Boolean),
+        example: [],
+        definition: [],
+        summary: '',
+        owner: '',
+      };
       blocks.set(b, cur);
     }
   }
@@ -233,7 +244,12 @@ function fieldTable(tableName) {
       }</td><td>${linkify(def)}</td></tr>`;
     })
     .join('');
-  return `<div class='lgroup'><div class='lfolder'>${esc(tableName)}</div><div class='tscroll'><table class='rules'>${head}${body}</table></div></div>`;
+  const owner = block.owner
+    ? ` <span class='lnote' style='text-transform:none;letter-spacing:0;font-weight:400'>owned by ${esc(block.owner)}</span>`
+    : '';
+  return `<div class='lgroup'><div class='lfolder'>${esc(
+    tableName,
+  )}${owner}</div><div class='tscroll'><table class='rules'>${head}${body}</table></div></div>`;
 }
 
 const sectionId = (label) => label.split(':')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-');
