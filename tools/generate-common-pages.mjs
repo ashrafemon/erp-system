@@ -109,6 +109,20 @@ function dbTables() {
 
 const TABLES = dbTables();
 
+/** service number -> owned table names, from the `Owned by NN · Service` summary. */
+function tablesByService() {
+  const map = new Map();
+  for (const block of TABLES.values()) {
+    const m = /(\d{1,2}[a-z]?)\s*·/.exec(block.owner || '');
+    if (!m) continue;
+    const key = m[1];
+    map.set(key, [...(map.get(key) || []), block.table]);
+  }
+  return map;
+}
+
+const OWNED = tablesByService();
+
 // ---------------------------------------------------------------- sections
 
 /** Sheet headings are free text; collapse them onto one canonical card each. */
@@ -403,6 +417,74 @@ function renderPage(svc, prev, next) {
   )} — every service is the owner of its own responsibility and works with its neighbours through their public ports only.</div></div></body></html>`;
 }
 
+/** Shared narrative used by the overview sheet and the data-flow page. */
+const PATHS = [
+  [
+    'Synchronous request',
+    'Browser → controller → use case → repository. the request context fixes the tenant/company scope before any query; 02 dedupes a retried request at the boundary; 03 wraps only the critical section.',
+  ],
+  [
+    'Asynchronous work',
+    'Anything slower than a request becomes one row in 04. 05 decides when it is due, 08 registers what may run and keeps the run history, 07 fans one operation over many records, 06 replays a document series.',
+  ],
+  [
+    'Durability',
+    '10 writes the event row inside the business transaction; 11 publishes it; 12 dedupes at the consumer. 09 is best-effort in-process only — 10 is the guarantee.',
+  ],
+  [
+    'Files and object references',
+    'Storage keeps the bytes and hands out references; 21 and 22 only carry those references. 25 resolves credentials per version, 24 encrypts values at rest.',
+  ],
+  [
+    'Messages and numbers',
+    '13 allocates gap-safe business numbers; 12 resolves message codes to localised text, so no user-facing string is hard-coded.',
+  ],
+];
+
+const sectionRows = (svc, label) => {
+  const sec = svc.sections.find((s) => s.label === label);
+  return sec ? sec.rows : [];
+};
+
+const purposeOf = (svc) => {
+  const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
+  const tag = cap((svc.tagline || '').replace(/\.$/, ''));
+  const role = cap((svc.owner.role || svc.owner.owns[0] || '').replace(/^Role:\s*/i, ''));
+  return [tag, role].filter(Boolean).join(' — ');
+};
+
+function renderDbFlow() {
+  const sections = SERVICES.map((svc) => {
+    const tables = OWNED.get(svc.number) || [];
+    const ports = sectionRows(svc, 'Public ports')
+      .map((r) => r.b.split('(')[0].split(' — ')[0].trim())
+      .filter((p) => p && p.length < 40 && !/^(Overview|Example|Role)$/i.test(p))
+      .slice(0, 3);
+    const seen = new Set();
+    const neighbours = (svc.owner.helps || [])
+      .map((t) => /^(\d{1,2}[a-z]?)\s*·\s*([^—]+)/.exec(t))
+      .filter(Boolean)
+      .map((m) => `${m[1]} · ${m[2].trim().split(',')[0].split('(')[0].trim()}`)
+      .filter((n) => (seen.has(n.split(' · ')[0]) ? false : seen.add(n.split(' · ')[0])));
+    const async =
+      neighbours.some((n) => n.startsWith('04 ·')) ||
+      ['04', '05', '06', '07', '08', '20', '21', '22'].includes(svc.number);
+    return `<section class='card'><h2 id='svc-${esc(svc.number)}'>${esc(svc.number)} · ${esc(
+      svc.service,
+    )}</h2><p class='intro'>${linkify(purposeOf(svc))}</p><div class='lgroup'>${lfile(
+      'State',
+      tables.length ? tables.join(' · ') : 'no table (stateless, or Redis only)',
+    )}${lfile('Public port', ports.length ? ports.join(', ') : '—')}${lfile(
+      'Trigger',
+      async ? 'asynchronous — a 04 job wakes it' : 'synchronous — inside the request',
+    )}${lfile('Neighbours', neighbours.length ? neighbours.join(' · ') : '—')}</div></section>`;
+  }).join('');
+
+  return `<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Common services — how data moves</title><style>${CSS}</style></head><body><div class='wrap'><a class='crumb' href='index.html'>← All services</a><h1>${SERVICES.length} common services</h1><p class='sub'>One page per service describes it; this page is the wiring between them — what each service owns, what wakes it, and which tables it writes. Generated from <code>Common Services.xlsx</code>.</p><section class='card'><h2 id='paths'>How the pieces fit together</h2><div class='lgroup'>${PATHS.map(
+    ([name, text]) => lfile(name, text),
+  ).join('')}</div></section>${sections}<div class='foot'>Data flow: every write belongs to exactly one service; every cross-service edge is a port call, an event or a 04 job. Workbook: <code>Common Services.xlsx</code>.</div></div></body></html>`;
+}
+
 function renderIndex() {
   const cards = SERVICES.map(
     (s) =>
@@ -481,9 +563,10 @@ SERVICES.forEach((svc, i) => {
   files.set(svc.file, renderPage(svc, SERVICES[i - 1], SERVICES[i + 1]));
 });
 files.set('index.html', renderIndex());
+files.set('db-flow.html', renderDbFlow());
 
 /** Pages that are not service sheets and must survive a run. */
-const KEEP = new Set(['db-flow.html']);
+const KEEP = new Set();
 
 const previous = new Set(fs.readdirSync(OUT).filter((f) => f.endsWith('.html')));
 const removed = [...previous].filter((f) => !files.has(f) && !KEEP.has(f));
