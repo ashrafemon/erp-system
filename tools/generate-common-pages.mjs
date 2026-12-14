@@ -286,7 +286,7 @@ function renderSection(sec) {
       const next = sec.rows[i + 1];
       // a table header is a bare name whose next row is the Field/Example header;
       // anything else with a name is a field row (message_type, created_at, …)
-      if (isTableName(r.b) && next && /^field$/i.test(next.b)) {
+      if (isTableName(r.b) && (TABLES.has(r.b) || (next && /^field$/i.test(next.b)))) {
         groups.push({ table: r.b, purpose: r.c, rows: [] });
       } else if (/^field$/i.test(r.b)) {
         continue;
@@ -298,6 +298,10 @@ function renderSection(sec) {
 
     body = groups
       .map((g) => {
+        if (!g.table) {
+          // a note such as "None — this service owns no table"
+          return `<div class='lgroup'>${g.rows.map((r) => lfile(r.b, r.c)).join('')}</div>`;
+        }
         const own = g.table && TABLES.get(g.table)?.owner ? ` <span class='lnote' style='text-transform:none;letter-spacing:0;font-weight:400'>owned by ${esc(TABLES.get(g.table).owner)}</span>` : '';
         const head = `<div class='lfolder'>${esc(g.table)}${own}</div>`;
         const intro = g.purpose ? `<p class='intro'>${linkify(g.purpose)}</p>` : '';
@@ -309,8 +313,11 @@ function renderSection(sec) {
           .join('');
         const table = rows
           ? `<div class='tscroll'><table class='rules'><tr><th>Field</th><th>Example</th><th>Definition</th></tr>${rows}</table></div>`
-          : '';
-        return `<div class='lgroup'>${head}${intro}${table}</div>`;
+          : g.table
+            ? `<p class='intro'>No field rows recorded in the workbook yet.</p>`
+            : '';
+        const header = g.table ? head : '';
+        return `<div class='lgroup'>${header}${intro}${table}</div>`;
       })
       .join('');
   } else {
