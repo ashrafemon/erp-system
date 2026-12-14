@@ -1,0 +1,481 @@
+/**
+ * generate-common-pages.mjs — build `erp-system/common/*.html` from the workbook.
+ *
+ * One page per service sheet, nothing else: if a service has no sheet it has no
+ * page, because the sheet is where its definition lives. Run from the repo root:
+ *
+ *   node tools/generate-common-pages.mjs            # write pages + index
+ *   node tools/generate-common-pages.mjs --dry-run  # list what would be written
+ *
+ * The workbook is read from `../Common Services.xlsx` (or $WORKBOOK).
+ * `tools/shared.css` holds the page stylesheet; an edit there reaches every
+ * page on the next run. Never hand-edit a generated page.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const OUT = path.join(ROOT, 'common');
+
+function loadXlsx() {
+  for (const candidate of [
+    path.resolve(ROOT, '../ddd-boilerplate/node_modules/xlsx'),
+    path.resolve(ROOT, '../../ddd-boilerplate/node_modules/xlsx'),
+    'xlsx',
+  ]) {
+    try {
+      return require(candidate);
+    } catch {
+      /* try the next location */
+    }
+  }
+  throw new Error('xlsx not found: install it with `npm i xlsx` in ddd-boilerplate or here');
+}
+
+const XLSX = loadXlsx();
+const WORKBOOK = process.env.WORKBOOK
+  ? path.resolve(process.env.WORKBOOK)
+  : path.resolve(ROOT, '../Common Services.xlsx');
+const DRY = process.argv.includes('--dry-run');
+
+const esc = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+/** Inline `code` and **emphasis** inside sheet text. */
+const rich = (s) =>
+  esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+
+const camelToWords = (s) =>
+  s
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
+
+function slugOf(sheetName) {
+  const m = /^(\d+[a-z]?)-(.+)$/.exec(sheetName);
+  if (!m) return sheetName.toLowerCase();
+  const words = camelToWords(m[2]).toLowerCase();
+  return `${m[1]}-${words.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+}
+
+// ---------------------------------------------------------------- workbook
+
+const wb = XLSX.readFile(WORKBOOK);
+const aoa = (name) =>
+  XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', blankrows: false });
+const cell = (r, i) => String(r[i] ?? '').trim();
+const isTableName = (s) => /^[a-z][a-z0-9_]*$/.test(s);
+
+const SHEETS = wb.SheetNames.filter((n) => /^\d+[a-z]?-/.test(n));
+
+/** Field-level blocks from the `DB Tables` sheet (fields laid out horizontally). */
+function dbTables() {
+  if (!wb.SheetNames.includes('DB Tables')) return new Map();
+  const blocks = new Map();
+  let cur = null;
+  for (const r of aoa('DB Tables')) {
+    const b = cell(r, 1);
+    const rest = r.slice(2).map((x) => String(x ?? '').trim());
+    if (b === 'example' && cur) cur.example = rest;
+    else if (b === 'definition' && cur) cur.definition = rest;
+    else if (b === 'summary' && cur) cur.summary = rest.find(Boolean) || '';
+    else if (isTableName(b) && rest.some(Boolean)) {
+      cur = { table: b, fields: rest.filter(Boolean), example: [], definition: [], summary: '' };
+      blocks.set(b, cur);
+    }
+  }
+  return blocks;
+}
+
+const TABLES = dbTables();
+
+// ---------------------------------------------------------------- sections
+
+/** Sheet headings are free text; collapse them onto one canonical card each. */
+function canonical(label) {
+  const l = label.trim();
+  if (/^step\s*\d+/i.test(l)) return 'Flow';
+  if (/^r\d+$/i.test(l)) return 'Rules';
+  if (/^(rule|rules)$/i.test(l)) return 'Rules';
+  if (/^seq\s*\d+\.?$/i.test(l)) return 'Sequence';
+  if (/^public port/i.test(l)) return 'Public ports';
+  if (/^import ?handler/i.test(l)) return 'Public ports';
+  if (/^import management/i.test(l)) return 'HTTP surface';
+  if (/^(calls|called by)$/i.test(l)) return 'Ports called on other services';
+  if (/^usage/i.test(l)) return 'Usage guideline';
+  if (/^tables$/i.test(l)) return 'DB tables';
+  if (isTableName(l)) return `DB tables:${l}`;
+  return l;
+}
+
+const OWNER_LABELS = /^(role|owns|does not own|configuration)$/i;
+
+/**
+ * Sheets put the owner label either in A (`Owns`) with the text in B, or in B
+ * (`Owns`) with the text in C. Both forms are common, so read the label first.
+ */
+function ownerEntry(row) {
+  const a = cell(row, 0);
+  const b = cell(row, 1);
+  const c = cell(row, 2);
+  const labelInB = OWNER_LABELS.test(b);
+  const key = (labelInB ? b : a).toLowerCase();
+  const text = labelInB ? c || b : [b, c].filter(Boolean).join(' — ');
+  return { key, text };
+}
+
+function readSheet(name) {
+  const rows = aoa(name);
+  const title = (rows.find((r) => cell(r, 0)) || [])[0] || name;
+  const m = /^(\d+[a-z]?)\s*·\s*([^—]+?)(?:\s*—\s*(.*))?$/.exec(title.trim());
+  const number = m ? m[1] : '';
+  const service = m ? m[2].trim() : camelToWords(name.replace(/^\d+[a-z]?-/, ''));
+  const rawTagline = m && m[3] ? m[3].trim() : '';
+  const tagline = rawTagline ? rawTagline[0].toUpperCase() + rawTagline.slice(1) : '';
+
+  const owner = { owns: [], notOwn: [], helps: [], role: '' };
+  const sections = [];
+  let sec = null;
+
+  for (let i = 1; i < rows.length; i += 1) {
+    const a = cell(rows[i], 0);
+    const b = cell(rows[i], 1);
+    const c = cell(rows[i], 2);
+    if (!a && !b && !c) continue;
+    if (!b && !c) continue; // section heading row
+
+    if (OWNER_LABELS.test(a) || OWNER_LABELS.test(b)) {
+      const { key, text } = ownerEntry(rows[i]);
+      if (key === 'role' && !owner.role) owner.role = text;
+      else if (key === 'owns') owner.owns.push(text);
+      else if (key === 'does not own') owner.notOwn.push(text);
+      else if (key === 'configuration' && !owner.role) owner.role = text;
+      continue;
+    }
+
+    const label = canonical(a || (sec ? sec.label : ''));
+    if (!sec || sec.label !== label) {
+      sec = { label, rows: [] };
+      sections.push(sec);
+    }
+    sec.rows.push({ b, c, table: label.startsWith('DB tables:') ? label.split(':')[1] : '' });
+  }
+
+  // "Called by" rows double as the neighbour list on the owner strip.
+  const called = sections.find((s) => s.label === 'Ports called on other services');
+  if (called) owner.helps = called.rows.map((r) => [r.b, r.c].filter(Boolean).join(' — ')).slice(0, 6);
+
+  return { sheet: name, number, service, tagline, owner, sections, file: `${slugOf(name)}.html` };
+}
+
+const SERVICES = SHEETS.map(readSheet);
+
+// name aliases for cross-links: "15 · Notification", "04 · Background Jobs"
+const ALIASES = new Map();
+for (const s of SERVICES) {
+  for (const alias of [s.service, camelToWords(s.service), s.service.replace(/([a-z])([A-Z])/g, '$1 $2')]) {
+    ALIASES.set(`${s.number} · ${alias}`.toLowerCase(), s.file);
+    ALIASES.set(`${Number(s.number)} · ${alias}`.toLowerCase(), s.file);
+  }
+}
+
+function linkify(text) {
+  return rich(text).replace(
+    /\b(\d{1,2}[a-z]?)\s*·\s*([A-Z][A-Za-z/ ]{2,28})/g,
+    (whole, num, rest) => {
+      const file = ALIASES.get(`${num} · ${rest.trim()}`.toLowerCase());
+      return file ? `<a href='${file}'>${whole}</a>` : whole;
+    },
+  );
+}
+
+// ---------------------------------------------------------------- render
+
+const CSS = fs.readFileSync(path.join(HERE, 'shared.css'), 'utf8');
+
+const lfile = (name, note) =>
+  `<div class='lfile'><span class='fname'>${rich(name)}</span>${
+    note ? `<span class='lnote'>${linkify(note)}</span>` : ''
+  }</div>`;
+
+const numbered = (items) =>
+  items
+    .map(
+      (it, i) =>
+        `<div class='lfile'><span class='fnum'>${i + 1}</span><span class='ltext'>${linkify(it)}</span></div>`,
+    )
+    .join('');
+
+function fieldTable(tableName) {
+  const block = TABLES.get(tableName);
+  if (!block || !block.fields.length) return '';
+  const head = `<tr><th>Field</th><th>Example</th><th>Definition</th></tr>`;
+  const body = block.fields
+    .map((f, i) => {
+      const ex = (block.example[i] || '').trim();
+      const def = (block.definition[i] || '').trim();
+      return `<tr><td><code>${esc(f)}</code></td><td class='an'>${
+        ex && ex !== '—' ? `<code>${esc(ex)}</code>` : '—'
+      }</td><td>${linkify(def)}</td></tr>`;
+    })
+    .join('');
+  return `<div class='lgroup'><div class='lfolder'>${esc(tableName)}</div><div class='tscroll'><table class='rules'>${head}${body}</table></div></div>`;
+}
+
+const sectionId = (label) => label.split(':')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+function renderSection(sec) {
+  const id = sectionId(sec.label);
+  let body = '';
+
+  if (sec.label === 'DB tables') {
+    body = sec.rows
+      .map((r) => {
+        const name = r.table || (isTableName(r.b) ? r.b : '');
+        if (!name) return lfile(r.b, r.c);
+        return fieldTable(name) + (r.c ? `<p class='intro'>${linkify(r.c)}</p>` : '');
+      })
+      .join('');
+  } else {
+    switch (sec.label) {
+      case 'Public ports':
+      case 'Ports called on other services':
+      case 'HTTP surface':
+      case 'Layout':
+      case 'Config':
+      case 'Storage':
+      case 'Usage guideline':
+        body = sec.rows.map((r) => lfile(r.b, r.c)).join('');
+        break;
+      case 'Flow':
+        body = numbered(sec.rows.map((r) => r.c || r.b));
+        break;
+      case 'Rules':
+        body = numbered(sec.rows.map((r) => [r.b, r.c].filter(Boolean).join(' — ')));
+        break;
+      case 'Sequence': {
+        const parts = sec.rows.filter((r) => /participants/i.test(r.b));
+        const steps = sec.rows.filter((r) => /^seq/i.test(r.b));
+        const notes = sec.rows.filter((r) => !/participants|^seq/i.test(r.b));
+        body =
+          (parts.length
+            ? `<p class='intro'><b>Participants</b> — ${linkify(
+                parts.map((p) => p.c || p.b).join(' · '),
+              )}</p>`
+            : '') +
+          `<div class='lgroup'>${steps
+            .map(
+              (r) =>
+                `<div class='lfile'><span class='fname'>${esc(
+                  r.b.replace(/\.$/, ''),
+                )}</span><span class='lnote'>${linkify(r.c)}</span></div>`,
+            )
+            .join('')}</div>` +
+          notes.map((r) => `<p class='intro'>${linkify([r.b, r.c].filter(Boolean).join(' — '))}</p>`).join('');
+        break;
+      }
+      default:
+        body = sec.rows
+          .map((r) => (r.c ? lfile(r.b, r.c) : `<p class='intro'>${linkify(r.b)}</p>`))
+          .join('');
+    }
+  }
+
+  const heading = sec.label.startsWith('DB tables') ? 'DB tables' : sec.label;
+  return `<section class='card'><h2 id='${id}'>${esc(heading)}</h2>${body}</section>`;
+}
+
+/** Canonical section order, so every page reads the same way. */
+const ORDER = [
+  'Public ports',
+  'HTTP surface',
+  'Ports called on other services',
+  'Flow',
+  'Sequence',
+  'DB tables',
+  'Storage',
+  'Config',
+  'Rules',
+  'Layout',
+  'Usage guideline',
+];
+
+function orderedSections(sections) {
+  const tables = sections
+    .filter((s) => s.label.startsWith('DB tables'))
+    .flatMap((s) => s.rows);
+  const merged = sections.filter((s) => !s.label.startsWith('DB tables'));
+  if (tables.length) {
+    const anchor = sections.findIndex((s) => s.label.startsWith('DB tables'));
+    const before = sections.indexOf(merged.filter((m) => sections.indexOf(m) < anchor).pop());
+    merged.splice(before + 1, 0, { label: 'DB tables', rows: tables });
+  }
+
+  const rank = (label) => {
+    const key = label.startsWith('DB tables') ? 'DB tables' : label;
+    const i = ORDER.indexOf(key);
+    return i === -1 ? ORDER.length : i;
+  };
+  return merged
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => rank(a.s.label) - rank(b.s.label) || a.i - b.i)
+    .map((x) => x.s);
+}
+
+function ownerBlock(owner) {
+  const col = (cls, title, items) =>
+    items.length
+      ? `<div class='${cls}'><span class='k'>${title}</span><ul>${items
+          .map((i) => `<li>${linkify(i)}</li>`)
+          .join('')}</ul></div>`
+      : '';
+  const blocks = [
+    col('owns', 'Owns', owner.owns.length ? owner.owns : owner.role ? [owner.role] : []),
+    col('notown', 'Does not own', owner.notOwn),
+    col('helps', 'Works with (ports only)', owner.helps.slice(0, 4)),
+  ].filter(Boolean);
+  return blocks.length ? `<div class='owner'>${blocks.join('')}</div>` : '';
+}
+
+function renderPage(svc, prev, next) {
+  const sections = orderedSections(svc.sections);
+  const toc = sections
+    .map((s) => {
+      const label = s.label.startsWith('DB tables') ? 'DB tables' : s.label;
+      return `<a href='#${sectionId(s.label)}'>${esc(label)}</a>`;
+    })
+    .filter((v, i, a) => a.indexOf(v) === i)
+    .join(' · ');
+  const nav = [
+    prev ? `<a href='${prev.file}'>← ${esc(prev.number)} · ${esc(prev.service)}</a>` : '',
+    `<a href='index.html'>Index</a>`,
+    next ? `<a href='${next.file}'>${esc(next.number)} · ${esc(next.service)} →</a>` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return `<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>${esc(
+    svc.number,
+  )} · ${esc(
+    svc.service,
+  )}</title><style>${CSS}</style></head><body><nav class='toc'>${nav}</nav><div class='wrap'><a class='crumb' href='index.html'>← All services</a><h1>${esc(
+    svc.number,
+  )} · ${esc(svc.service)}</h1>${
+    svc.tagline ? `<p class='sub'>${linkify(svc.tagline)}</p>` : ''
+  }<p class='sheet'>Workbook sheet: ${esc(
+    svc.sheet,
+  )}</p><nav class='toc'><b>Contents</b>${toc ? ' · ' + toc : ''}</nav>${ownerBlock(
+    svc.owner,
+  )}${sections.map(renderSection).join('')}<nav class='toc'>${nav}</nav><div class='foot'>${esc(
+    svc.number,
+  )} · ${esc(
+    svc.service,
+  )} — every service is the owner of its own responsibility and works with its neighbours through their public ports only.</div></div></body></html>`;
+}
+
+function renderIndex() {
+  const cards = SERVICES.map(
+    (s) =>
+      `<a class='svc' href='${s.file}'><b>${esc(s.number)} · ${esc(
+        s.service,
+      )}</b><br><span class='sub'>${linkify(s.tagline || s.owner.role)}</span></a>`,
+  ).join('');
+  return `<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Platform Common Services</title><style>${CSS}
+a.svc{display:block;text-decoration:none;color:inherit}a.svc:hover{background:#f3ecdd}</style></head><body><div class='wrap'><a class='crumb' href='../index.html'>← ERP system</a><h1>Platform Common Services</h1><p class='sub'>${
+    SERVICES.length
+  } services, one page per workbook sheet. Every page is generated from <code>Common Services.xlsx</code> — a service with no sheet has no page, because the sheet is where its definition lives.</p><div class='grid'>${cards}</div><div class='foot'>Generated by <code>tools/generate-common-pages.mjs</code>.<br>Edit the workbook, re-run the generator, never hand-edit a page.</div></div></body></html>`;
+}
+
+/** Pages that live outside `common/` and therefore outside this generator. */
+const NON_COMMON_PAGES = 15;
+
+/**
+ * `../index.html` carries the site-level service table. Keep it in step with the
+ * sheets too, so the front page can never advertise a page that no longer exists.
+ */
+function patchRootIndex(pages) {
+  const file = path.join(ROOT, 'index.html');
+  if (!fs.existsSync(file)) return 'no root index';
+
+  const heading = `Common services — ${pages.length} services, one page per workbook sheet`;
+  const intro = `<p class='intro'>One page per workbook sheet in <code>Common Services.xlsx</code>: ${pages.length} services, each with public ports, owned tables, config, rules and the flow it runs.</p>`;
+  const rows = pages
+    .map(
+      (s) =>
+        `<tr><td class='n'>${esc(s.number)}</td><td class='s'><a href='common/${s.file}'>${esc(
+          s.service,
+        )}</a></td><td>${esc(shortTagline(s))}</td><td class='w'><span class='wk'>${esc(
+          s.sheet,
+        )}</span></td></tr>`,
+    )
+    .join('');
+  const table = `<table class='index'><tr><th>#</th><th>Service</th><th>What it does</th><th>Sheet</th></tr>${rows}</table>`;
+
+  let html = fs.readFileSync(file, 'utf8');
+  const before = html;
+
+  html = html.replace(
+    /<h2>Common services —[^<]*<span id='common'><\/span><\/h2>/,
+    `<h2>${heading} <span id='common'></span></h2>`,
+  );
+  html = html.replace(
+    /<h2>Common services[^<]*<span id='common'><\/span><\/h2>[\s\S]*?<table class='index'>[\s\S]*?<\/table>/,
+    `<h2>${heading} <span id='common'></span></h2>\n${intro}\n${table}`,
+  );
+  html = html.replace(/(Platform common services &mdash;) \d+ pages/, `$1 ${pages.length} pages`);
+  html = html.replace(/Index of all \d+ services/, `Index of all ${pages.length} services`);
+  html = html.replace(
+    /<span class='count'>platform &middot; \d+ pages<\/span>/,
+    `<span class='count'>platform &middot; ${pages.length} pages</span>`,
+  );
+  // 15 pages outside `common/` (full, module, transaction, iam, seq) are not ours to count.
+  html = html.replace(
+    /\d+ pages in 6 sections/,
+    `${NON_COMMON_PAGES + pages.length} pages in 6 sections`,
+  );
+
+  if (html === before) return 'root index unchanged';
+  if (!DRY) fs.writeFileSync(file, html);
+  return 'root index updated';
+}
+
+const shortTagline = (s) => {
+  const t = (s.tagline || s.owner.role || '').replace(/`/g, '').split(/(?<=[.;])\s/)[0];
+  return t.length > 96 ? `${t.slice(0, 93).trimEnd()}…` : t;
+};
+
+// ---------------------------------------------------------------- write
+
+const files = new Map();
+SERVICES.forEach((svc, i) => {
+  files.set(svc.file, renderPage(svc, SERVICES[i - 1], SERVICES[i + 1]));
+});
+files.set('index.html', renderIndex());
+
+/** Pages that are not service sheets and must survive a run. */
+const KEEP = new Set(['db-flow.html']);
+
+const previous = new Set(fs.readdirSync(OUT).filter((f) => f.endsWith('.html')));
+const removed = [...previous].filter((f) => !files.has(f) && !KEEP.has(f));
+
+if (DRY) {
+  console.log('would write:', [...files.keys()].join(', '));
+  console.log('would remove:', removed.join(', ') || '(none)');
+  process.exit(0);
+}
+
+for (const [name, html] of files) fs.writeFileSync(path.join(OUT, name), html);
+for (const name of removed) fs.unlinkSync(path.join(OUT, name));
+
+console.log(`wrote ${files.size} pages (${SERVICES.length} services), removed ${removed.length}`);
+console.log(patchRootIndex(SERVICES));
+if (removed.length) console.log('removed:', removed.join(', '));
