@@ -536,6 +536,7 @@ function patchRootIndex(pages) {
   );
   html = html.replace(/(Platform common services &mdash;) \d+ pages/, `$1 ${pages.length} pages`);
   html = html.replace(/Index of all \d+ services/, `Index of all ${pages.length} services`);
+  html = html.replace(/>All \d+ services</, `>All ${pages.length} services<`);
   html = html.replace(
     /<span class='count'>platform &middot; \d+ pages<\/span>/,
     `<span class='count'>platform &middot; ${pages.length} pages</span>`,
