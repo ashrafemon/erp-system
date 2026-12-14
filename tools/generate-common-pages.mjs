@@ -192,7 +192,12 @@ function readSheet(name) {
       sec = { label, rows: [] };
       sections.push(sec);
     }
-    sec.rows.push({ b, c, table: label.startsWith('DB tables:') ? label.split(':')[1] : '' });
+    sec.rows.push({
+      b,
+      c,
+      d: cell(rows[i], 3),
+      table: label.startsWith('DB tables:') ? label.split(':')[1] : '',
+    });
   }
 
   // "Called by" rows double as the neighbour list on the owner strip.
@@ -273,11 +278,37 @@ function renderSection(sec) {
   let body = '';
 
   if (sec.label === 'DB tables') {
-    body = sec.rows
-      .map((r) => {
-        const name = r.table || (isTableName(r.b) ? r.b : '');
-        if (!name) return lfile(r.b, r.c);
-        return fieldTable(name) + (r.c ? `<p class='intro'>${linkify(r.c)}</p>` : '');
+    // Rows come in groups: a table name (with its purpose), a Field/Example
+    // header, then one row per field.
+    const groups = [];
+    for (const r of sec.rows) {
+      if (isTableName(r.b) && !TABLES.has(r.b)) {
+        groups.push({ table: r.b, purpose: r.c, rows: [] });
+      } else if (isTableName(r.b)) {
+        groups.push({ table: r.b, purpose: r.c, rows: [] });
+      } else if (/^field$/i.test(r.b)) {
+        continue;
+      } else if (r.b) {
+        if (!groups.length) groups.push({ table: '', purpose: '', rows: [] });
+        groups[groups.length - 1].rows.push(r);
+      }
+    }
+
+    body = groups
+      .map((g) => {
+        const own = g.table && TABLES.get(g.table)?.owner ? ` <span class='lnote' style='text-transform:none;letter-spacing:0;font-weight:400'>owned by ${esc(TABLES.get(g.table).owner)}</span>` : '';
+        const head = `<div class='lfolder'>${esc(g.table)}${own}</div>`;
+        const intro = g.purpose ? `<p class='intro'>${linkify(g.purpose)}</p>` : '';
+        const rows = g.rows
+          .map(
+            (r) =>
+              `<tr><td><code>${esc(r.b)}</code></td><td class='an'>${r.c ? `<code>${esc(r.c)}</code>` : '—'}</td><td>${linkify(r.d || '')}</td></tr>`,
+          )
+          .join('');
+        const table = rows
+          ? `<div class='tscroll'><table class='rules'><tr><th>Field</th><th>Example</th><th>Definition</th></tr>${rows}</table></div>`
+          : '';
+        return `<div class='lgroup'>${head}${intro}${table}</div>`;
       })
       .join('');
   } else {
