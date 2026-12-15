@@ -152,9 +152,14 @@ function ownerEntry(row) {
   const a = cell(row, 0);
   const b = cell(row, 1);
   const c = cell(row, 2);
+  const d = cell(row, 3);
   const labelInB = OWNER_LABELS.test(b);
   const key = (labelInB ? b : a).toLowerCase();
-  const text = labelInB ? c || b : [b, c].filter(Boolean).join(' — ');
+  // The text may sit in C (one label column) or D (label in B, prose in the
+  // wide explanation column, which is how the normalised sheets are written).
+  const text = labelInB
+    ? c || d || b
+    : [b, c, d].filter(Boolean).join(' — ');
   return { key, text };
 }
 
@@ -175,8 +180,8 @@ function readSheet(name) {
     const a = cell(rows[i], 0);
     const b = cell(rows[i], 1);
     const c = cell(rows[i], 2);
-    if (!a && !b && !c) continue;
-    if (!b && !c) continue; // section heading row
+    if (!a && !b && !c && !cell(rows[i], 3)) continue;
+    if (!b && !c && !cell(rows[i], 3)) continue; // section heading row
 
     if (OWNER_LABELS.test(a) || OWNER_LABELS.test(b)) {
       const { key, text } = ownerEntry(rows[i]);
@@ -192,10 +197,13 @@ function readSheet(name) {
       sec = { label, rows: [] };
       sections.push(sec);
     }
+    // A description may sit in C (label row) or D (single-column row such as a
+    // Flow step or a Rule). Fold it into C so every renderer shows it.
+    const d = cell(rows[i], 3);
     sec.rows.push({
       b,
-      c,
-      d: cell(rows[i], 3),
+      c: c || d,
+      d,
       table: label.startsWith('DB tables:') ? label.split(':')[1] : '',
     });
   }
