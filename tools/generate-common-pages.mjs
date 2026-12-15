@@ -181,7 +181,13 @@ function readSheet(name) {
     const b = cell(rows[i], 1);
     const c = cell(rows[i], 2);
     if (!a && !b && !c && !cell(rows[i], 3)) continue;
-    if (!b && !c && !cell(rows[i], 3)) continue; // section heading row
+    // A row with only column A is a section heading: it opens a section and the
+    // rows below it (which leave A empty) belong to it.
+    if (!b && !c && !cell(rows[i], 3)) {
+      sec = { label: canonical(a), rows: [] };
+      sections.push(sec);
+      continue;
+    }
 
     if (OWNER_LABELS.test(a) || OWNER_LABELS.test(b)) {
       const { key, text } = ownerEntry(rows[i]);
@@ -379,6 +385,7 @@ function renderSection(sec) {
 
 /** Canonical section order, so every page reads the same way. */
 const ORDER = [
+  'Role',
   'Public ports',
   'HTTP surface',
   'Ports called on other services',
@@ -389,6 +396,7 @@ const ORDER = [
   'Config',
   'Rules',
   'Layout',
+  'How it works',
   'Usage guideline',
 ];
 
