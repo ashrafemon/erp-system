@@ -7,7 +7,7 @@
  *   node tools/generate-common-pages.mjs            # write pages + index
  *   node tools/generate-common-pages.mjs --dry-run  # list what would be written
  *
- * The workbook is read from `../Common Services.xlsx` (or $WORKBOOK).
+ * The workbook is read from `../Common Services (47 Services Complete).xlsx` (or $WORKBOOK).
  * `tools/shared.css` holds the page stylesheet; an edit there reaches every
  * page on the next run. Never hand-edit a generated page.
  */
@@ -38,9 +38,17 @@ function loadXlsx() {
 }
 
 const XLSX = loadXlsx();
+const DEFAULT_WORKBOOKS = [
+  '../Common Services (47 Services Complete).xlsx',
+  '../Common Services.xlsx',
+];
 const WORKBOOK = process.env.WORKBOOK
   ? path.resolve(process.env.WORKBOOK)
-  : path.resolve(ROOT, '../Common Services.xlsx');
+  : path.resolve(
+      ROOT,
+      DEFAULT_WORKBOOKS.find((p) => fs.existsSync(path.resolve(ROOT, p))) || DEFAULT_WORKBOOKS[0],
+    );
+const WB_NAME = path.basename(WORKBOOK);
 const DRY = process.argv.includes('--dry-run');
 
 const esc = (s) =>
@@ -63,8 +71,9 @@ const camelToWords = (s) =>
 function slugOf(sheetName) {
   const m = /^(\d+[a-z]?)-(.+)$/.exec(sheetName);
   if (!m) return sheetName.toLowerCase();
+  const num = m[1].length === 1 ? `0${m[1]}` : m[1];
   const words = camelToWords(m[2]).toLowerCase();
-  return `${m[1]}-${words.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+  return `${num}-${words.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 }
 
 // ---------------------------------------------------------------- workbook
@@ -138,6 +147,7 @@ function canonical(label) {
   if (/^(calls|called by)$/i.test(l)) return 'Ports called on other services';
   if (/^usage/i.test(l)) return 'Usage guideline';
   if (/^tables$/i.test(l)) return 'DB tables';
+  if (/^config(uration)?$/i.test(l)) return 'Config';
   if (isTableName(l)) return `DB tables:${l}`;
   return l;
 }
@@ -189,12 +199,34 @@ function readSheet(name) {
       continue;
     }
 
-    if (OWNER_LABELS.test(a) || OWNER_LABELS.test(b)) {
-      const { key, text } = ownerEntry(rows[i]);
-      if (key === 'role' && !owner.role) owner.role = text;
+    const d = cell(rows[i], 3);
+
+    // Owner metadata may put the label in B (Owns | text in C) or inline in B
+    // ("Owns: ..."). Any other row inside Role is ordinary role prose and is
+    // kept on the Role card instead of being swallowed by the owner strip.
+    const inline = /^(role|owns|does not own|formula)\s*:\s*(.*)$/i.exec(b);
+    if (OWNER_LABELS.test(b)) {
+      const key = b.toLowerCase();
+      const text = c || d || b;
+      if (key === 'role' && !owner.role) owner.role = text.replace(/^Role:\s*/i, '');
       else if (key === 'owns') owner.owns.push(text);
       else if (key === 'does not own') owner.notOwn.push(text);
       else if (key === 'configuration' && !owner.role) owner.role = text;
+      continue;
+    }
+    if (inline && /^(role|owns|does not own)$/i.test(inline[1])) {
+      const key = inline[1].toLowerCase();
+      const text = inline[2].trim();
+      if (key === 'role' && !owner.role) owner.role = text;
+      else if (key === 'owns') owner.owns.push(text);
+      else if (key === 'does not own') owner.notOwn.push(text);
+      else if (text) {
+        if (!sec || sec.label !== 'Role') {
+          sec = { label: 'Role', rows: [] };
+          sections.push(sec);
+        }
+        sec.rows.push({ b: 'Role', c: text, d: text, table: '' });
+      }
       continue;
     }
 
@@ -203,9 +235,16 @@ function readSheet(name) {
       sec = { label, rows: [] };
       sections.push(sec);
     }
+    // A continuation line (B empty, explanation in C/D) belongs to the row above.
+    if (!b && (c || d) && sec.rows.length) {
+      const prev = sec.rows[sec.rows.length - 1];
+      const extra = c || d;
+      prev.c = prev.c ? `${prev.c} — ${extra}` : extra;
+      prev.d = prev.d ? `${prev.d} — ${extra}` : extra;
+      continue;
+    }
     // A description may sit in C (label row) or D (single-column row such as a
     // Flow step or a Rule). Fold it into C so every renderer shows it.
-    const d = cell(rows[i], 3);
     sec.rows.push({
       b,
       c: c || d,
@@ -241,8 +280,20 @@ function linkify(text) {
   return rich(text).replace(
     /\b(\d{1,2}[a-z]?)\s*·\s*([A-Z][A-Za-z/ ]{2,28})/g,
     (whole, num, rest) => {
-      const file = ALIASES.get(`${num} · ${rest.trim()}`.toLowerCase());
-      return file ? `<a href='${file}'>${whole}</a>` : rest.trim();
+      const words = rest.trimEnd().split(/\s+/);
+      for (let n = words.length; n > 0; n -= 1) {
+        const cand = words.slice(0, n).join(' ');
+        const file =
+          ALIASES.get(`${num} · ${cand}`.toLowerCase()) ||
+          ALIASES.get(`${Number(num)} · ${cand}`.toLowerCase());
+        if (file) {
+          const idx = rest.indexOf(cand);
+          const matched = rest.slice(0, idx + cand.length);
+          const remainder = rest.slice(matched.length);
+          return `<a href='${file}'>${num} · ${matched}</a>${remainder}`;
+        }
+      }
+      return whole;
     },
   );
 }
@@ -394,8 +445,10 @@ const ORDER = [
   'DB tables',
   'Storage',
   'Config',
+  'Infrastructure',
   'Rules',
   'Layout',
+  'Files & dependencies',
   'How it works',
   'Usage guideline',
 ];
@@ -477,23 +530,27 @@ function renderPage(svc, prev, next) {
 const PATHS = [
   [
     'Synchronous request',
-    'Browser → controller → use case → repository. the request context fixes the tenant/company scope before any query; 02 dedupes a retried request at the boundary; 03 wraps only the critical section.',
+    'Browser → controller → use case → repository. 03 · TenantContext fixes the tenant/company scope before any query; 04 · TenantIsolation keeps every query in scope; 19 · Idempotency dedupes a retried request at the boundary; 18 · DistributedLock wraps only the critical section.',
+  ],
+  [
+    'Outbound HTTP',
+    'Every service-to-service or third-party call uses 02 · HttpRequest — the single axios adapter registered through @nestjs/axios. Each <target>.client.adapter.ts injects HttpRequestPort; context headers come from 01 · RequestContext, credentials from 16 · SecretManagement and retry verdicts from 26 · RetryManagement. Swapping axios for undici or fetch changes only the adapter inside 02.',
   ],
   [
     'Asynchronous work',
-    'Anything slower than a request becomes one row in 04. 05 decides when it is due, 08 registers what may run and keeps the run history, 07 fans one operation over many records, 06 replays a document series.',
+    'Anything slower than a request becomes one row in 30 · BackgroundJob. 31 · Scheduler decides when it is due, 32 · JobScheduling registers what may run and keeps the run history, 34 · BatchOperation fans one operation over many records, 33 · Recurring replays a document series.',
   ],
   [
     'Durability',
-    '10 writes the event row inside the business transaction; 11 publishes it; 12 dedupes at the consumer. 09 is best-effort in-process only — 10 is the guarantee.',
+    '29 · Outbox writes the event row inside the business transaction; 23 · MessageBroker publishes it; 28 · Inbox dedupes at the consumer. 22 · EventBus is best-effort in-process only — 29 · Outbox is the guarantee.',
   ],
   [
     'Files and object references',
-    'Storage keeps the bytes and hands out references; 21 and 22 only carry those references. 25 resolves credentials per version, 24 encrypts values at rest.',
+    '38 · ObjectStorage keeps the bytes and hands out references; 39 · FileManagement keeps the file ledger; 42 · Import and 43 · Export only carry those references. 16 · SecretManagement resolves credentials per version, 14 · Encryption protects values at rest; XLSX rendering and parsing default to SheetJS xlsx (exceljs stays an alternative adapter).',
   ],
   [
     'Messages and numbers',
-    '13 allocates gap-safe business numbers; 12 resolves message codes to localised text, so no user-facing string is hard-coded.',
+    '21 · Numbering allocates gap-safe business numbers; 24 · MessageResolver resolves message codes to localised text, so no user-facing string is hard-coded; date and calendar maths default to dayjs with a Luxon adapter available.',
   ],
 ];
 
@@ -523,8 +580,8 @@ function renderDbFlow() {
       .map((m) => `${m[1]} · ${m[2].trim().split(',')[0].split('(')[0].trim()}`)
       .filter((n) => (seen.has(n.split(' · ')[0]) ? false : seen.add(n.split(' · ')[0])));
     const async =
-      neighbours.some((n) => n.startsWith('04 ·')) ||
-      ['04', '05', '06', '07', '08', '20', '21', '22'].includes(svc.number);
+      neighbours.some((n) => n.startsWith('29 ·')) ||
+      ['22', '23', '28', '29', '30', '31', '32', '33', '34', '35', '36', '38', '41', '42', '43', '45'].includes(svc.number);
     return `<section class='card'><h2 id='svc-${esc(svc.number)}'>${esc(svc.number)} · ${esc(
       svc.service,
     )}</h2><p class='intro'>${linkify(purposeOf(svc))}</p><div class='lgroup'>${lfile(
@@ -532,13 +589,13 @@ function renderDbFlow() {
       tables.length ? tables.join(' · ') : 'no table (stateless, or Redis only)',
     )}${lfile('Public port', ports.length ? ports.join(', ') : '—')}${lfile(
       'Trigger',
-      async ? 'asynchronous — a 04 job wakes it' : 'synchronous — inside the request',
+      async ? 'asynchronous — a 29 job or a broker event wakes it' : 'synchronous — inside the request',
     )}${lfile('Neighbours', neighbours.length ? neighbours.join(' · ') : '—')}</div></section>`;
   }).join('');
 
-  return `<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Common services — how data moves</title><style>${CSS}</style></head><body><div class='wrap'><a class='crumb' href='index.html'>← All services</a><h1>${SERVICES.length} common services</h1><p class='sub'>One page per service describes it; this page is the wiring between them — what each service owns, what wakes it, and which tables it writes. Generated from <code>Common Services.xlsx</code>.</p><section class='card'><h2 id='paths'>How the pieces fit together</h2><div class='lgroup'>${PATHS.map(
+  return `<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Common services — how data moves</title><style>${CSS}</style></head><body><div class='wrap'><a class='crumb' href='index.html'>← All services</a><h1>${SERVICES.length} common services</h1><p class='sub'>One page per service describes it; this page is the wiring between them — what each service owns, what wakes it, and which tables it writes. Generated from <code>${esc(WB_NAME)}</code>.</p><section class='card'><h2 id='paths'>How the pieces fit together</h2><div class='lgroup'>${PATHS.map(
     ([name, text]) => lfile(name, text),
-  ).join('')}</div></section>${sections}<div class='foot'>Data flow: every write belongs to exactly one service; every cross-service edge is a port call, an event or a 04 job. Workbook: <code>Common Services.xlsx</code>.</div></div></body></html>`;
+  ).join('')}</div></section>${sections}<div class='foot'>Data flow: every write belongs to exactly one service; every cross-service edge is a port call through 02 · HttpRequest, an event, or a 30 · BackgroundJob job. Workbook: <code>${esc(WB_NAME)}</code>.</div></div></body></html>`;
 }
 
 function renderIndex() {
@@ -551,7 +608,7 @@ function renderIndex() {
   return `<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Platform Common Services</title><style>${CSS}
 a.svc{display:block;text-decoration:none;color:inherit}a.svc:hover{background:#f3ecdd}</style></head><body><div class='wrap'><a class='crumb' href='../index.html'>← ERP system</a><h1>Platform Common Services</h1><p class='sub'>${
     SERVICES.length
-  } services, one page per workbook sheet. Every page is generated from <code>Common Services.xlsx</code> — a service with no sheet has no page, because the sheet is where its definition lives.</p><div class='grid'>${cards}</div><div class='foot'>Generated by <code>tools/generate-common-pages.mjs</code>.<br>Edit the workbook, re-run the generator, never hand-edit a page.</div></div></body></html>`;
+  } services, one page per workbook sheet. Every page is generated from <code>${esc(WB_NAME)}</code> — a service with no sheet has no page, because the sheet is where its definition lives.</p><div class='grid'>${cards}</div><div class='foot'>Generated by <code>tools/generate-common-pages.mjs</code>.<br>Edit the workbook, re-run the generator, never hand-edit a page.</div></div></body></html>`;
 }
 
 /** Pages that live outside `common/` and therefore outside this generator. */
@@ -566,7 +623,7 @@ function patchRootIndex(pages) {
   if (!fs.existsSync(file)) return 'no root index';
 
   const heading = `Common services — ${pages.length} services, one page per workbook sheet`;
-  const intro = `<p class='intro'>One page per workbook sheet in <code>Common Services.xlsx</code>: ${pages.length} services, each with public ports, owned tables, config, rules and the flow it runs.</p>`;
+  const intro = `<p class='intro'>One page per workbook sheet in <code>${esc(WB_NAME)}</code>: ${pages.length} services, each with public ports, owned tables, config, rules and the flow it runs.</p>`;
   const rows = pages
     .map(
       (s) =>
@@ -601,6 +658,10 @@ function patchRootIndex(pages) {
   html = html.replace(
     /\d+ pages in 6 sections/,
     `${NON_COMMON_PAGES + pages.length} pages in 6 sections`,
+  );
+  html = html.replace(
+    /\d+ pages &middot; \d+ workbook (?:designs|sheets)/,
+    `${NON_COMMON_PAGES + pages.length} pages &middot; ${pages.length} workbook sheets`,
   );
 
   if (html === before) return 'root index unchanged';
