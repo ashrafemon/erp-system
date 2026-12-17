@@ -171,12 +171,18 @@ function splitCols(items) {
   return [items.slice(0, half), items.slice(half)];
 }
 
+function compactEdge(e, side) {
+  const arrow = side === 'out' ? '→ ' : '';
+  return `<text:p text:style-name="${side === 'in' ? 'P_CardIn' : 'P_CardOut'}"><text:span text:style-name="T_Name">${esc(arrow + num2(e.number) + ' · ' + e.name)}</text:span></text:p>`;
+}
+
 function sideCells(items, side, emptyText) {
   const maxNote = items.length > 22 ? 42 : items.length > 14 ? 78 : items.length > 8 ? 140 : 230;
+  const compact = items.length > 36;
   const [a, b] = splitCols(items);
   const draw = (col) => {
     if (!col.length) return '';
-    return col.map((e) => edgeCard(e, side, maxNote)).join('');
+    return col.map((e) => (compact ? compactEdge(e, side) : edgeCard(e, side, maxNote))).join('');
   };
   const left = a.length ? draw(a) : p('P_Empty', items.length ? '' : emptyText);
   const right = b.length ? draw(b) : (items.length ? p('P_Muted', '') : p('P_Muted', ''));
@@ -298,13 +304,13 @@ function coverPage(data) {
         'LEFT → CENTRE: another service calls this service. That caller relies on this service for support.',
         'CENTRE → RIGHT: this service calls another service. That target gives support to this service.',
         'All internal service-to-service edges are in-process NestJS DI port calls (monolith), not HTTP.',
-        '02 · HttpRequest is only for external endpoints (e.g. 03 TenantContext fetching external JWKS keys).',
+        '03 · HttpRequest is only for external endpoints (e.g. 04 TenantContext fetching external JWKS keys).',
         'Every edge shown here exists in the workbook Relies on / Ports called rows.',
       ]),
       col('INTERACTION MODES', [
         `SYNC ONLY (${syncOnly}): completes inside the caller's call via await port.method().`,
         `ASYNC ONLY (${asyncOnly}): durable job, event, schedule or staged pipeline; returns reference/status.`,
-        `DUAL MODE (${dual}): one method with { mode: auto | sync | async } — 41 DocumentGeneration, 43 Export.`,
+        `DUAL MODE (${dual}): one method with { mode: auto | sync | async } — 42 DocumentGeneration, 44 Export.`,
         'auto = sync within bounds, async fallback; sync = force sync or SYNC_LIMIT_EXCEEDED; async = always queue.',
         'No service uses a boolean sync flag; dual-mode services use the mode parameter.',
       ]),
@@ -316,7 +322,7 @@ function coverPage(data) {
       cell('CellCover', p('P_ColHead', 'THIS BOOK') + p('P_Role', `${services.length} services · ${edges} service-to-service edges · ${tables} owned tables. Every service has one flow-graph page after the index.`) +
         p('P_Muted', 'Generated from the workbook by tools/generate-service-flow.mjs.')),
       cell('CellCover', p('P_ColHead', 'WHAT EACH PAGE ANSWERS') + p('P_Role', '1. What does this service do?  2. Who calls it / who does it support?  3. Where does it go / who gives it support?  4. What data does it own?  5. What is its sync/async contract?')),
-      cell('CellCover', p('P_ColHead', 'ORDER OF PAGES') + p('P_Role', 'Cover → Index of 49 services → Service 01 … 49 in layered reading order: runtime & tenant → reference data → data/security → runtime primitives → messaging → execution → content/storage → notification.')),
+      cell('CellCover', p('P_ColHead', 'ORDER OF PAGES') + p('P_Role', `Cover → Index of ${services.length} services → Service 01 … ${services.length} in layered reading order: runtime & tenant → reference data → data/security → runtime primitives → messaging → execution → content/storage → notification.`)),
     ]),
   ]);
 
@@ -333,23 +339,23 @@ function coverPage(data) {
     ]),
   ]);
   const layerGroups = [
-    ['01–05 Runtime & tenant', 'RequestContext, HttpRequest, TenantContext, TenantIsolation, Timezone'],
-    ['06–11 Reference & finance', 'Calendar, FiscalCalendar, Currency, ExchangeRate, Geography, UnitOfMeasurement'],
-    ['12–16 Data & security', 'DataValidation, DataSerialization, Encryption, KeyManagement, SecretManagement'],
-    ['17–21 Runtime primitives', 'Cache, DistributedLock, Idempotency, DuplicateDetection, Numbering'],
-    ['22–29 Messaging & reliability', 'EventBus, MessageBroker, MessageResolver, MessageConsumer, RetryManagement, DeadLetterQueue, Inbox, Outbox'],
-    ['30–36 Execution & orchestration', 'BackgroundJob, Scheduler, JobScheduling, Recurring, BatchOperation, EventTrigger, Saga'],
-    ['37–40 Content & storage', 'Template, ObjectStorage, FileManagement, Document'],
-    ['41–49 Rendering, files & notification', 'DocumentGeneration, Import, Export, NotificationPreference, Notification, Email, SMS, Push, InAppNotification'],
+    ['01–05 Runtime & tenant', 'TransactionManager, RequestContext, HttpRequest, TenantContext, TenantIsolation'],
+    ['06–12 Reference & finance', 'Timezone, Calendar, FiscalCalendar, Currency, ExchangeRate, Geography, UnitOfMeasurement'],
+    ['13–17 Data & security', 'DataValidation, DataSerialization, Encryption, KeyManagement, SecretManagement'],
+    ['18–22 Runtime primitives', 'Cache, DistributedLock, Idempotency, DuplicateDetection, Numbering'],
+    ['23–30 Messaging & reliability', 'EventBus, MessageBroker, MessageResolver, MessageConsumer, RetryManagement, DeadLetterQueue, Inbox, Outbox'],
+    ['31–37 Execution & orchestration', 'BackgroundJob, Scheduler, JobScheduling, Recurring, BatchOperation, EventTrigger, Saga'],
+    ['38–41 Content & storage', 'Template, ObjectStorage, FileManagement, Document'],
+    ['42–50 Rendering, files & notification', 'DocumentGeneration, Import, Export, NotificationPreference, Notification, Email, SMS, Push, InAppNotification'],
   ];
   const layers = table('CoverLayers', 'TblCover', ['ColCover', 'ColCover', 'ColCover'], [
     row([
-      cell('CellCover', p('P_ColHead', '49 SERVICES BY LAYER (READING ORDER)') +
+      cell('CellCover', p('P_ColHead', `${services.length} SERVICES BY LAYER (READING ORDER)`) +
         layerGroups.slice(0, 4).map(([k, v]) => p('P_Bullet', `${k}: ${v}`)).join('')),
       cell('CellCover', p('P_ColHead', 'LAYERS — CONTINUED') +
         layerGroups.slice(4).map(([k, v]) => p('P_Bullet', `${k}: ${v}`)).join('')),
       cell('CellCover', p('P_ColHead', 'TRACE A PATH — EXAMPLES') +
-        p('P_Bullet', 'Sync request: TenantContext → RequestContext + Cache; TenantIsolation → TenantContext + RequestContext + Cache.') +
+        p('P_Bullet', 'Sync request: TransactionManager wraps multi-write persistence; TenantContext → RequestContext + Cache; TenantIsolation → TenantContext + RequestContext + Cache.') +
         p('P_Bullet', 'Document render: Document → DocumentGeneration (mode: sync) → Template + DataValidation + ObjectStorage.') +
         p('P_Bullet', 'Async export: Export → DocumentGeneration (mode: async) → BackgroundJob → ObjectStorage → Inbox event.') +
         p('P_Bullet', 'Event path: Saga → Outbox → MessageBroker → MessageConsumer → Inbox.') +
@@ -430,7 +436,7 @@ function buildDocument(data) {
 
 function main() {
   const data = loadFlowData();
-  if (data.services.length !== 49) throw new Error(`expected 49 services, got ${data.services.length}`);
+  if (data.services.length !== 50) throw new Error(`expected 50 services, got ${data.services.length}`);
   const xml = buildDocument(data);
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(FODT, xml, 'utf8');

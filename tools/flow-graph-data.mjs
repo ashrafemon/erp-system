@@ -39,18 +39,18 @@ const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).replace(/[\s,;:.-]+$/, '
 const stripRolePrefix = (s) => s.replace(/^Role\s*:\s*/i, '');
 
 const MODES = new Map([
-  [41, { kind: 'dual', label: 'DUAL MODE', detail: 'render(input, { mode: auto | sync | async })' }],
-  [43, { kind: 'dual', label: 'DUAL MODE', detail: 'request(input, { mode: auto | sync | async })' }],
+  [42, { kind: 'dual', label: 'DUAL MODE', detail: 'render(input, { mode: auto | sync | async })' }],
+  [44, { kind: 'dual', label: 'DUAL MODE', detail: 'request(input, { mode: auto | sync | async })' }],
 ]);
-const ASYNC_ONLY = new Set([23, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 42, 45]);
+const ASYNC_ONLY = new Set([24, 26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 43, 46]);
 function modeOf(n) {
   if (MODES.has(n)) return MODES.get(n);
   if (ASYNC_ONLY.has(n)) {
-    if (n === 42) return { kind: 'async', label: 'ASYNC ONLY', detail: 'staged chunk pipeline' };
-    if (n === 45) return { kind: 'async', label: 'ASYNC ONLY', detail: 'sync accept, async delivery/retries' };
-    if (n === 30) return { kind: 'async', label: 'ASYNC ONLY', detail: 'durable job runtime' };
-    if ([31, 32, 33].includes(n)) return { kind: 'async', label: 'ASYNC ONLY', detail: 'time/schedule driven' };
-    if ([28, 29, 23, 25].includes(n)) return { kind: 'async', label: 'ASYNC ONLY', detail: 'event / broker path' };
+    if (n === 43) return { kind: 'async', label: 'ASYNC ONLY', detail: 'staged chunk pipeline' };
+    if (n === 46) return { kind: 'async', label: 'ASYNC ONLY', detail: 'sync accept, async delivery/retries' };
+    if (n === 31) return { kind: 'async', label: 'ASYNC ONLY', detail: 'durable job runtime' };
+    if ([32, 33, 34].includes(n)) return { kind: 'async', label: 'ASYNC ONLY', detail: 'time/schedule driven' };
+    if ([29, 30, 24, 26].includes(n)) return { kind: 'async', label: 'ASYNC ONLY', detail: 'event / broker path' };
     return { kind: 'async', label: 'ASYNC ONLY', detail: 'durable workflow' };
   }
   return { kind: 'sync', label: 'SYNC ONLY', detail: 'in-process request/response' };

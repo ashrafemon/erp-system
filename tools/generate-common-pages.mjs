@@ -530,27 +530,27 @@ function renderPage(svc, prev, next) {
 const PATHS = [
   [
     'Synchronous request',
-    'Browser → controller → use case → repository. 03 · TenantContext fixes the tenant/company scope before any query; 04 · TenantIsolation keeps every query in scope; 19 · Idempotency dedupes a retried request at the boundary; 18 · DistributedLock wraps only the critical section.',
+    'Browser → controller → use case → repository. 01 · TransactionManager wraps every multi-write unit of work through TransactionManagerPort (@nestjs-cls/transactional with the Prisma adapter); 04 · TenantContext fixes the tenant/company scope before any query; 05 · TenantIsolation keeps every query in scope; 20 · Idempotency dedupes a retried request at the boundary; 19 · DistributedLock wraps only the critical section.',
   ],
   [
-    'Outbound HTTP',
-    'Every service-to-service or third-party call uses 02 · HttpRequest — the single axios adapter registered through @nestjs/axios. Each <target>.client.adapter.ts injects HttpRequestPort; context headers come from 01 · RequestContext, credentials from 16 · SecretManagement and retry verdicts from 26 · RetryManagement. Swapping axios for undici or fetch changes only the adapter inside 02.',
+    'Internal clients and outbound HTTP',
+    'Internal service-to-service calls are in-process client adapters bound by NestJS DI to the target module’s exported port (monolith — no HTTP loopback; use forwardRef only for a module cycle). 03 · HttpRequest is external-only: the single axios adapter registered through @nestjs/axios, with its BaseUrlRegistry, ContextHeaderAdapter, CredentialPort and RetryVerdictPort. Context comes from 02 · RequestContext, credentials from 17 · SecretManagement and retry verdicts from 27 · RetryManagement. Swapping axios for undici or fetch changes only the adapter inside 03.',
   ],
   [
     'Asynchronous work',
-    'Anything slower than a request becomes one row in 30 · BackgroundJob. 31 · Scheduler decides when it is due, 32 · JobScheduling registers what may run and keeps the run history, 34 · BatchOperation fans one operation over many records, 33 · Recurring replays a document series.',
+    'Anything slower than a request becomes one row in 31 · BackgroundJob. 32 · Scheduler decides when it is due, 33 · JobScheduling registers what may run and keeps the run history, 35 · BatchOperation fans one operation over many records, 34 · Recurring replays a document series.',
   ],
   [
     'Durability',
-    '29 · Outbox writes the event row inside the business transaction; 23 · MessageBroker publishes it; 28 · Inbox dedupes at the consumer. 22 · EventBus is best-effort in-process only — 29 · Outbox is the guarantee.',
+    '30 · Outbox writes the event row inside the business transaction; 24 · MessageBroker publishes it; 29 · Inbox dedupes at the consumer. 23 · EventBus is best-effort in-process only — 30 · Outbox is the guarantee.',
   ],
   [
     'Files and object references',
-    '38 · ObjectStorage keeps the bytes and hands out references; 39 · FileManagement keeps the file ledger; 42 · Import and 43 · Export only carry those references. 16 · SecretManagement resolves credentials per version, 14 · Encryption protects values at rest; XLSX rendering and parsing default to SheetJS xlsx (exceljs stays an alternative adapter).',
+    '39 · ObjectStorage keeps the bytes and hands out references; 40 · FileManagement keeps the file ledger; 43 · Import and 44 · Export only carry those references. 17 · SecretManagement resolves credentials per version, 15 · Encryption protects values at rest; XLSX rendering and parsing default to SheetJS xlsx (exceljs stays an alternative adapter).',
   ],
   [
     'Messages and numbers',
-    '21 · Numbering allocates gap-safe business numbers; 24 · MessageResolver resolves message codes to localised text, so no user-facing string is hard-coded; date and calendar maths default to dayjs with a Luxon adapter available.',
+    '22 · Numbering allocates gap-safe business numbers; 25 · MessageResolver resolves message codes to localised text, so no user-facing string is hard-coded; date and calendar maths default to dayjs with a Luxon adapter available.',
   ],
 ];
 
@@ -581,7 +581,7 @@ function renderDbFlow() {
       .filter((n) => (seen.has(n.split(' · ')[0]) ? false : seen.add(n.split(' · ')[0])));
     const async =
       neighbours.some((n) => n.startsWith('29 ·')) ||
-      ['22', '23', '28', '29', '30', '31', '32', '33', '34', '35', '36', '38', '41', '42', '43', '45'].includes(svc.number);
+      ['23', '24', '29', '30', '31', '32', '33', '34', '35', '36', '37', '39', '42', '43', '44', '46'].includes(svc.number);
     return `<section class='card'><h2 id='svc-${esc(svc.number)}'>${esc(svc.number)} · ${esc(
       svc.service,
     )}</h2><p class='intro'>${linkify(purposeOf(svc))}</p><div class='lgroup'>${lfile(
@@ -589,13 +589,13 @@ function renderDbFlow() {
       tables.length ? tables.join(' · ') : 'no table (stateless, or Redis only)',
     )}${lfile('Public port', ports.length ? ports.join(', ') : '—')}${lfile(
       'Trigger',
-      async ? 'asynchronous — a 29 job or a broker event wakes it' : 'synchronous — inside the request',
+      async ? 'asynchronous — a 31 job or a broker event wakes it' : 'synchronous — inside the request',
     )}${lfile('Neighbours', neighbours.length ? neighbours.join(' · ') : '—')}</div></section>`;
   }).join('');
 
   return `<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Common services — how data moves</title><style>${CSS}</style></head><body><div class='wrap'><a class='crumb' href='index.html'>← All services</a><h1>${SERVICES.length} common services</h1><p class='sub'>One page per service describes it; this page is the wiring between them — what each service owns, what wakes it, and which tables it writes. Generated from <code>${esc(WB_NAME)}</code>.</p><section class='card'><h2 id='paths'>How the pieces fit together</h2><div class='lgroup'>${PATHS.map(
     ([name, text]) => lfile(name, text),
-  ).join('')}</div></section>${sections}<div class='foot'>Data flow: every write belongs to exactly one service; every cross-service edge is a port call through 02 · HttpRequest, an event, or a 30 · BackgroundJob job. Workbook: <code>${esc(WB_NAME)}</code>.</div></div></body></html>`;
+  ).join('')}</div></section>${sections}<div class='foot'>Data flow: every write belongs to exactly one service; every cross-service edge is an in-process client adapter (NestJS DI) or an event, and durable work runs as a 31 · BackgroundJob job. Workbook: <code>${esc(WB_NAME)}</code>.</div></div></body></html>`;
 }
 
 function renderIndex() {
