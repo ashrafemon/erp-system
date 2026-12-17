@@ -343,7 +343,7 @@ function coverPage(data) {
     ['06–12 Reference & finance', 'Timezone, Calendar, FiscalCalendar, Currency, ExchangeRate, Geography, UnitOfMeasurement'],
     ['13–17 Data & security', 'DataValidation, DataSerialization, Encryption, KeyManagement, SecretManagement'],
     ['18–22 Runtime primitives', 'Cache, DistributedLock, Idempotency, DuplicateDetection, Numbering'],
-    ['23–30 Messaging & reliability', 'EventBus, MessageBroker, MessageResolver, MessageConsumer, RetryManagement, DeadLetterQueue, Inbox, Outbox'],
+    ['23–30 Messaging & reliability', 'EventBus, MessageBroker, ResponseMesageResolver, MessageConsumer, RetryManagement, DeadLetterQueue, Inbox, Outbox'],
     ['31–37 Execution & orchestration', 'BackgroundJob, Scheduler, JobScheduling, Recurring, BatchOperation, EventTrigger, Saga'],
     ['38–41 Content & storage', 'Template, ObjectStorage, FileManagement, Document'],
     ['42–50 Rendering, files & notification', 'DocumentGeneration, Import, Export, NotificationPreference, Notification, Email, SMS, Push, InAppNotification'],

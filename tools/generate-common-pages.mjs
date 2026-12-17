@@ -550,7 +550,7 @@ const PATHS = [
   ],
   [
     'Messages and numbers',
-    '22 · Numbering allocates gap-safe business numbers; 25 · MessageResolver resolves message codes to localised text, so no user-facing string is hard-coded; date and calendar maths default to dayjs with a Luxon adapter available.',
+    '22 · Numbering allocates gap-safe business numbers; 25 · ResponseMesageResolver resolves message codes to localised text, so no user-facing string is hard-coded; date and calendar maths default to dayjs with a Luxon adapter available.',
   ],
 ];
 
