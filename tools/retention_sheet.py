@@ -86,7 +86,8 @@ RETENTION_SECTIONS = [
          'dispositionHandler }. Idempotent by assetKey; a service registers only its own assets.'),
         ('evaluate(assetKey, scope, at?) → RetentionVerdict',
          'Resolves the effective policy (company → tenant → class default) and returns { action, '
-         'dueAt, cutoffAt, holdId? }. An ACTIVE legal hold always returns RETAIN.'),
+         'dueAt, cutoffAt, holdId? }. An ACTIVE legal hold always returns RETAIN; a sweep that '
+         'meets it records SKIPPED_HOLD in the ledger.'),
         ('placeLegalHold(hold) → LegalHold',
          'Opens a hold on a scope (TENANT | COMPANY | ASSET) with case reference, reason and '
          'optional expiry. It takes effect on the next evaluation and on any in-flight claim.'),
@@ -100,10 +101,10 @@ RETENTION_SECTIONS = [
         ('getAssetState(assetKey, scope) → RetentionState',
          'Read-only: class, effective policy, hold state, last disposition and remaining count — '
          'for admin screens and audits.'),
-        ('RetentionDispositionPort (implemented by every owning service)',
-         'dispose({ assetKey, scopeType, scopeId, cutoffAt, action, cursor, limit }) → { affected, '
-         'bytesFreed?, nextCursor?, done, evidence }. The owner disposes inside its own transaction '
-         'and returns counts; the port is owned by the data owner, the caller is 51.'),
+        ('Reads nothing from another service',
+         '51 exports DataRetentionPort only. RetentionDispositionPort is not its port: each '
+         'data-owning service owns and implements it, and 51 calls it — the boundary runs through '
+         'that port, never through another service’s tables.'),
     ]),
     ('Ports called on other services', [
         ('31 · BackgroundJob',
@@ -123,12 +124,15 @@ RETENTION_SECTIONS = [
          'counts business days.'),
         ('46 · Notification',
          'Alerts on failed dispositions, overdue assets and unclassified assets.'),
-        ('Data-owning services — disposition ports',
-         'Every service that registers an asset implements RetentionDispositionPort. Today: '
-         '39 · ObjectStorage (objects, versions, references), 40 · FileManagement (file_records, '
-         'file_versions), 43 · Import (staging), 44 · Export (export files), 46 · Notification '
-         '(deliveries, attempts), 28 · DeadLetterQueue (parked messages), 29 · Inbox (processed '
-         'messages), 30 · Outbox (published rows), 31 · BackgroundJob (job history).'),
+        ('Data-owning services — RetentionDispositionPort (inbound SPI, owned by the caller’s peer)',
+         'Every service that registers an asset owns and implements dispose({ assetKey, scopeType, '
+         'scopeId, cutoffAt, action, cursor, limit }) → { affected, bytesFreed?, nextCursor?, done, '
+         'evidence } on its own store; 51 calls it through a client adapter and the owner disposes '
+         'inside its own transaction. Today: 39 · ObjectStorage (objects, versions, references), '
+         '40 · FileManagement (file_records, file_versions), 43 · Import (staging), 44 · Export '
+         '(export files), 46 · Notification (deliveries, attempts), 28 · DeadLetterQueue (parked '
+         'messages), 29 · Inbox (processed messages), 30 · Outbox (published rows), '
+         '31 · BackgroundJob (job history).'),
     ]),
     ('How it works', [
         ('Effective policy',
@@ -427,6 +431,7 @@ RETENTION_TABLES = [
             ('triggered_by', 'varchar(100)', 'system:background-job', 'actor or scheduler that triggered the run', None),
             ('correlation_id', 'varchar(100)', 'req_8f21', '04 · RequestContext correlation id', None),
             ('created_at', 'timestamptz', '2026-10-05T02:00:00.000Z', 'row creation time', None),
+            ('updated_at', 'timestamptz', '2026-10-05T02:00:14.000Z', 'last change (@updatedAt)', '@updatedAt'),
         ],
     },
     {
