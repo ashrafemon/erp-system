@@ -22,6 +22,8 @@ import math
 import html
 import zipfile
 
+from retention_sheet import build_retention_sheet, RETENTION_TABLES
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(os.path.dirname(ROOT), 'Common Services.xlsx')
@@ -44,6 +46,7 @@ CATEGORIES = [
     ('11-storage', [39, 40]),
     ('12-documents', [38, 41, 42, 44]),
     ('13-notification', [45, 46, 47, 48, 49, 50]),
+    ('14-data-governance', [151]),   # 151 = new service 51 · DataRetention (meta sheets use 51-53)
 ]
 META_SHEETS = [51, 52, 53]  # Links, DB Tables, RoughWork
 
@@ -209,6 +212,76 @@ RULES = [
      'RabbitMQ via @golevelup/nestjs-rabbitmq, Zod for validation, Puppeteer for PDF, '
      'AWS Secrets Manager for secrets, node:crypto for key management (AWS KMS planned).',
      'sub'),
+
+    # 53 RoughWork — 51 DataRetention counts
+    (53, '50 services, ordered by layer:', '51 services, ordered by layer:', 'sub'),
+    (53, 'content & storage, notification.', 'content & storage, notification, data governance.',
+     'sub'),
+    (53, '50 InAppNotification.', '50 InAppNotification, 51 DataRetention.', 'sub'),
+    (53, 'All 50 services are designed:', 'All 51 services are designed:', 'sub'),
+    (53, 'DB Tables: 37 services, 94 tables', 'DB Tables: 38 services, 99 tables', 'sub'),
+
+    # 39 ObjectStorage — retention policy moves to 51 DataRetention
+    (39, 'scan results, retention, lifecycle rules, quotas and usage',
+     'scan results, disposition execution requested by 51 · DataRetention, technical cleanup '
+     'rules, quotas and usage', 'sub'),
+    (39, 'execution and retries (31 · BackgroundJob).',
+     'execution and retries (31 · BackgroundJob), retention policy and legal hold '
+     '(51 · DataRetention).', 'sub'),
+    (39,
+     'Delete: refused while a live reference exists; otherwise soft-delete, delete at the provider, '
+     'purge on retention.',
+     'Delete: refused while a live reference exists; otherwise soft-delete, delete at the provider, '
+     'and purge only on a 51 · DataRetention disposition.', 'exact'),
+    (39,
+     'Lifecycle: the sweep applies lifecycle rules and retention policies — expired sessions, '
+     'orphans, old versions.',
+     'Lifecycle: technical sweeps abort expired sessions and delete orphans and old versions; '
+     'business retention runs only on a 51 · DataRetention disposition.', 'exact'),
+    (39, 'retention_policy_id uuid?', 'retention_class_code varchar(100)', 'sub'),
+    (39, 'srp_2c88', 'FIN_7Y', 'sub'),
+    (39, 'how long the object must be kept',
+     'retention class in 51 · DataRetention that governs this object', 'sub'),
+    (39, 'scan verdict and retention. Raw import files',
+     'scan verdict and the retention class resolved through 51 · DataRetention. Raw import files',
+     'sub'),
+    (39, 'why the object exists — drives retention and scanning policy',
+     'why the object exists — drives the retention class (51) and the scanning policy', 'sub'),
+    (39, 'when retention ends; the sweeper deletes the object and the row',
+     'when 51 · DataRetention makes the object due; 39 deletes the object and the row on its '
+     'instruction', 'sub'),
+    (39, 'soft delete; a sweep purges after retention',
+     'soft delete; a sweep purges after the retention grace window', 'sub'),
+    (39, 'Archive, soft-delete and purge rules per location or policy, applied by the sweep.',
+     'Technical cleanup rules per location or policy — abandoned sessions, orphans and '
+     'non-current versions — applied by the sweep; business retention belongs to '
+     '51 · DataRetention.', 'exact'),
+    (39,
+     'Who points at an object — the delete guard, and the first thing a retention sweep checks.',
+     'Who points at an object — the delete guard, and the first thing a 51 · DataRetention '
+     'disposition checks.', 'exact'),
+    (39, 'Scan job, multipart abort, orphan and retention sweeps.',
+     'Scan job, multipart abort, orphan sweeps, and execution of 51 · DataRetention disposition '
+     'requests.', 'exact'),
+    (39, 'An object with a live reference is not deletable.',
+     'An object with a live reference is not deletable; retention is executed only on a '
+     '51 · DataRetention disposition.', 'exact'),
+
+    # 52 DB Tables meta — same storage wording it keeps
+    (52, 'retention_policy_id uuid?', 'retention_class_code varchar(100)', 'sub'),
+    (52, 'srp_2c88', 'FIN_7Y', 'sub'),
+    (52, 'how long the object must be kept',
+     'retention class in 51 · DataRetention that governs this object', 'sub'),
+    (52, 'scan verdict and retention. Raw import files',
+     'scan verdict and the retention class resolved through 51 · DataRetention. Raw import files',
+     'sub'),
+    (52, 'why the object exists — drives retention and scanning policy',
+     'why the object exists — drives the retention class (51) and the scanning policy', 'sub'),
+    (52, 'when retention ends; the sweeper deletes the object and the row',
+     'when 51 · DataRetention makes the object due; 39 deletes the object and the row on its '
+     'instruction', 'sub'),
+    (52, 'soft delete; a sweep purges after retention',
+     'soft delete; a sweep purges after the retention grace window', 'sub'),
 ]
 
 
@@ -321,6 +394,8 @@ DRIVER_FAILURE = {
          'Timeout → UNKNOWN and not retried past the budget; unregistered token → retired, not retried.'),
     50: ('none — in-process',
          'Delivery row missing → PENDING until 46 commits; no network call, nothing leaves the process.'),
+    51: ('RETENTION_SWEEP_ENABLED · RETENTION_SWEEP_CRON · RETENTION_BATCH_SIZE · RETENTION_DRY_RUN · RETENTION_ALLOW_SHORTER_OVERRIDE',
+         'Hold/policy store unavailable → fail closed (no disposition issued); an owner call that fails is recorded FAILED and retried next run; overdue assets alert through 46 · Notification.'),
 }
 
 NEW_ROWS = [('Driver / env', 'driver'), ('Failure policy', 'failure'), ('Independence', 'independence')]
@@ -350,6 +425,8 @@ def main():
         nm = re.search(r'name="([^"]+)"', sd).group(1)
         sid = int(re.search(r'sheetId="(\d+)"', sd).group(1))
         sheet_names[sid] = html.unescape(nm)
+
+    sheet_names[151] = '51-DataRetention'   # new service (meta sheets keep 51-53)
 
     # shared-string pool: original entries + appended replacements
     new_entries = list(si_entries)
@@ -386,6 +463,187 @@ def main():
             smap[idx] = intern(nt)
             hits += 1
         applied.setdefault(sheet_no, []).append((old[:48], hits))
+
+    # 51 · DataRetention — a brand-new service sheet (not in the source workbook)
+    EXTRA_SHEET_XML = {
+        151: build_retention_sheet(z.read('xl/worksheets/sheet39.xml').decode('utf-8'), intern),
+    }
+
+    def _sheet_rows(raw):
+        m = re.search(r'(<sheetData>)(.*?)(</sheetData>)', raw, re.S)
+        rows = re.findall(r'<row\b[^>]*?(?:/>|>.*?</row>)', m.group(2), re.S)
+        return m, rows
+
+    def _row_num(rx):
+        mm = re.search(r'<row\b[^>]*\br="(\d+)"', rx)
+        return int(mm.group(1)) if mm else 0
+
+    def _b_text(rx, n):
+        mm = re.search(r'<c r="B%d"[^>]*t="s"[^>]*><v>(\d+)</v></c>' % n, rx)
+        return new_texts[int(mm.group(1))] if mm else ''
+
+    def delete_block(raw, header_text, stop_text):
+        """Delete the rows of one table block (39's storage_retention_policies)."""
+        m, rows = _sheet_rows(raw)
+        nums = [_row_num(r) for r in rows]
+        start = end = None
+        for i, rx in enumerate(rows):
+            t = _b_text(rx, nums[i])
+            if t == header_text:
+                start = i
+            if start is not None and t == stop_text:
+                end = i
+                break
+        if start is None or end is None:
+            return raw
+        removed = end - start
+        first_num = nums[start]
+        out = []
+        for i, rx in enumerate(rows):
+            if start <= i < end:
+                continue
+            n = nums[i]
+            if n >= first_num:
+                nn = n - removed
+                rx = re.sub(r'(<row\b[^>]*\br=")%d(")' % n, r'\g<1>%d\g<2>' % nn, rx, count=1)
+                rx = re.sub(r'(<c r="[A-Z]+)%d(")' % n, r'\g<1>%d\g<2>' % nn, rx)
+            out.append(rx)
+        new_raw = raw[:m.start(2)] + ''.join(out) + raw[m.end(2):]
+
+        def sh(m2):
+            c1, r1, c2, r2 = m2.groups()
+            r1i, r2i = int(r1), int(r2)
+            if r1i >= first_num:
+                r1i -= removed
+            if r2i >= first_num:
+                r2i -= removed
+            return 'ref="%s%d:%s%d"' % (c1, r1i, c2, r2i)
+
+        new_raw = re.sub(r'ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"', sh, new_raw)
+        cnt = len(re.findall(r'<mergeCell ', new_raw))
+        return re.sub(r'<mergeCells count="\d+">', '<mergeCells count="%d">' % cnt, new_raw)
+
+    DB_COLS = [chr(ord('A') + k) for k in range(26)] + ['A' + chr(ord('A') + k) for k in range(7)]
+
+    def patch_db_tables(raw):
+        """DB Tables meta sheet: drop 39's storage_retention_policies block, add the
+        six 51 DataRetention blocks before the ownership legend, and a 51 row."""
+        m, rows = _sheet_rows(raw)
+        nums = [_row_num(r) for r in rows]
+        target = None
+        for i, rx in enumerate(rows):
+            if _b_text(rx, nums[i]) == 'storage_retention_policies':
+                target = i
+                break
+        if target is None:
+            return raw
+        block_start, block_end = target - 1, target + 4
+        kept = [(nums[i], rows[i]) for i in range(len(rows))
+                if not (block_start <= i < block_end)]
+        pos_owner = next(i for i, (n, rx) in enumerate(kept)
+                         if _b_text(rx, n) == 'Table ownership — one prefix per service')
+        pos_50 = next(i for i, (n, rx) in enumerate(kept)
+                      if _b_text(rx, n).startswith('50 · In-App'))
+
+        def dbt_cell(col, num, style, text=None):
+            if text is None:
+                return '<c r="%s%d" s="%d"/>' % (col, num, style)
+            return '<c r="%s%d" s="%d" t="s"><v>%d</v></c>' % (col, num, style, intern(text))
+
+        def dbt_row(num, values, ht=None):
+            cells = []
+            for col in DB_COLS:
+                if col in values:
+                    v = values[col]
+                    txt, st = v if isinstance(v, tuple) else (v, 6)
+                    cells.append(dbt_cell(col, num, st, txt))
+                else:
+                    cells.append(dbt_cell(col, num, 6))
+            ht_attr = ' ht="%s"' % ht if ht else ''
+            return '<row r="%d"%s>%s</row>' % (num, ht_attr, ''.join(cells))
+
+        def block_row_fn(t, offset):
+            def fn(idx):
+                num = idx
+                fields = t['fields']
+                if offset == 0:
+                    vals = {}
+                    for i, f in enumerate(fields):
+                        if f[4]:
+                            vals[DB_COLS[2 + i]] = f[4]
+                    longest = max((len(str(v)) for v in vals.values()), default=0)
+                    return dbt_row(num, vals, 30 if longest > 26 else None), None
+                if offset == 1:
+                    vals = {'B': (t['name'], 7)}
+                    for i, f in enumerate(fields):
+                        vals[DB_COLS[2 + i]] = (f[0], 7)
+                    return dbt_row(num, vals), None
+                if offset == 2:
+                    vals = {'B': 'example'}
+                    for i, f in enumerate(fields):
+                        vals[DB_COLS[2 + i]] = f[2]
+                    return dbt_row(num, vals), None
+                if offset == 3:
+                    vals = {'B': 'definition'}
+                    for i, f in enumerate(fields):
+                        vals[DB_COLS[2 + i]] = f[3]
+                    longest = max(len(f[3]) for f in fields)
+                    return dbt_row(num, vals, max(15, int(math.ceil(longest / 26.0)) * 15)), None
+                return dbt_row(num, {'B': 'summary', 'C': t['summary']}, 30), 'C%d:F%d' % (num, num)
+            return fn
+
+        def summary_item(idx):
+            vals = {
+                'B': ('51 · DataRetention', 11),
+                'C': ('retention', 7),
+                'D': ('retention_classes · retention_policies · retention_assets · '
+                      'retention_legal_holds · retention_runs · retention_dispositions', 7),
+            }
+            return dbt_row(idx, vals, 30), None
+
+        final = []
+        for i, (n, rx) in enumerate(kept):
+            if i == pos_owner:
+                for t in RETENTION_TABLES:
+                    for off in range(5):
+                        final.append(('new', block_row_fn(t, off)))
+            final.append(('old', n, rx))
+            if i == pos_50:
+                final.append(('new', summary_item))
+
+        out_rows, extra_merges, num_map = [], [], {}
+        for idx, item in enumerate(final, start=1):
+            if item[0] == 'old':
+                _, old_n, rx = item
+                num_map[old_n] = idx
+                rx = re.sub(r'(<row\b[^>]*\br=")%d(")' % old_n,
+                            r'\g<1>%d\g<2>' % idx, rx, count=1)
+                rx = re.sub(r'(<c r="[A-Z]+)%d(")' % old_n, r'\g<1>%d\g<2>' % idx, rx)
+                out_rows.append(rx)
+            else:
+                rx, merge = item[1](idx)
+                out_rows.append(rx)
+                if merge:
+                    extra_merges.append(merge)
+
+        head_part = raw[:m.start(2)]
+        tail_part = raw[m.end(2):]
+        head_part = re.sub(r'<dimension ref="A1:AG\d+"/>',
+                           '<dimension ref="A1:AG%d"/>' % len(out_rows), head_part)
+        merges = re.findall(r'<mergeCell ref="([^"]+)"/>', tail_part)
+        new_merges = []
+        for ref in merges:
+            mm = re.match(r'([A-Z]+)(\d+):([A-Z]+)(\d+)$', ref)
+            c1, r1, c2, r2 = mm.groups()
+            if int(r1) in num_map and int(r2) in num_map:
+                new_merges.append('%s%d:%s%d' % (c1, num_map[int(r1)], c2, num_map[int(r2)]))
+        new_merges += extra_merges
+        tail_part = re.sub(
+            r'<mergeCells count="\d+">.*?</mergeCells>',
+            '<mergeCells count="%d">%s</mergeCells>' % (
+                len(new_merges), ''.join('<mergeCell ref="%s"/>' % x for x in new_merges)),
+            tail_part, flags=re.S)
+        return head_part + ''.join(out_rows) + tail_part
 
     def insert_rows(raw, sheet_no):
         """Append Driver / Failure policy / Independence rows at the end of the
@@ -457,9 +715,17 @@ def main():
 
     # rewrite every worksheet xml: append contract rows, then apply text map
     def rewrite_sheet(sheet_no):
-        raw = z.read('xl/worksheets/sheet%d.xml' % sheet_no).decode('utf-8')
-        if sheet_no in DRIVER_FAILURE:
-            raw = insert_rows(raw, sheet_no)
+        if sheet_no in EXTRA_SHEET_XML:
+            raw = EXTRA_SHEET_XML[sheet_no]
+        else:
+            raw = z.read('xl/worksheets/sheet%d.xml' % sheet_no).decode('utf-8')
+        if sheet_no == 39:
+            raw = delete_block(raw, 'storage_retention_policies', 'storage_objects')
+        if sheet_no == 52:
+            raw = patch_db_tables(raw)
+        svc = sheet_no - 100 if sheet_no > 100 else sheet_no
+        if svc in DRIVER_FAILURE:
+            raw = insert_rows(raw, svc)
         smap = sheet_maps.get(sheet_no)
         if not smap:
             return raw
@@ -539,6 +805,13 @@ def main():
             return m.group(0)
 
         ct = re.sub(r'<Override [^>]*/>', ct_filter, ct_orig)
+        for no in sheet_nos:
+            part = '/xl/worksheets/sheet%d.xml' % no
+            if ('PartName="%s"' % part) not in ct_orig:
+                ct = ct.replace(
+                    '</Types>',
+                    '<Override PartName="%s" ContentType="application/vnd.openxmlformats-'
+                    'officedocument.spreadsheetml.worksheet+xml"/></Types>' % part)
         zip_path = os.path.join(OUT, fname + '.xlsx')
         if DRY:
             print('would write', fname, '←', [sheet_names[x] for x in sheet_nos])

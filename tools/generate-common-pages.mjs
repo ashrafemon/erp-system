@@ -685,6 +685,10 @@ function patchRootIndex(pages) {
     /the eleven workbook designs at 01&ndash;11, the other platform capabilities at 12&ndash;22/,
     `${pages.length} workbook designs at 01&ndash;${pages.length}, one page per service`,
   );
+  html = html.replace(
+    /\d+ workbook designs at 01&ndash;\d+, one page per service/,
+    `${pages.length} workbook designs at 01&ndash;${pages.length}, one page per service`,
+  );
   html = html.replace(/>All \d+ services</, `>All ${pages.length} services<`);
   html = html.replace(
     /<span class='count'>platform &middot; \d+ pages<\/span>/,
