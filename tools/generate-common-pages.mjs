@@ -48,7 +48,40 @@ const WORKBOOK = process.env.WORKBOOK
       ROOT,
       DEFAULT_WORKBOOKS.find((p) => fs.existsSync(path.resolve(ROOT, p))) || DEFAULT_WORKBOOKS[0],
     );
-const WB_NAME = path.basename(WORKBOOK);
+
+/**
+ * Category workbooks: `../workbooks/*.xlsx`, one file per category, one sheet
+ * per service. Every sheet keeps its own sheet name, so merging the files into
+ * one virtual workbook is enough — a service sheet is still the unit of truth.
+ */
+function loadCategoryWorkbooks() {
+  const dir = process.env.WORKBOOK_DIR
+    ? path.resolve(process.env.WORKBOOK_DIR)
+    : path.resolve(ROOT, '../workbooks');
+  if (!fs.existsSync(dir)) return null;
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.xlsx')).sort();
+  if (!files.length) return null;
+  const combined = { SheetNames: [], Sheets: {} };
+  for (const f of files) {
+    const book = XLSX.readFile(path.join(dir, f));
+    for (const n of book.SheetNames) {
+      if (combined.Sheets[n]) continue;
+      combined.Sheets[n] = book.Sheets[n];
+      combined.SheetNames.push(n);
+    }
+  }
+  const key = (n) => {
+    const m = /^(\d+)/.exec(n);
+    return m ? Number(m[1]) : 1000;
+  };
+  combined.SheetNames.sort((a, b) => key(a) - key(b) || a.localeCompare(b));
+  const cats = files.filter((f) => !path.basename(f).startsWith('00-')).length;
+  return { wb: combined, label: `workbooks/ — ${cats} category files` };
+}
+
+const CATEGORY = process.env.WORKBOOK ? null : loadCategoryWorkbooks();
+const wb = CATEGORY ? CATEGORY.wb : XLSX.readFile(WORKBOOK);
+const WB_NAME = CATEGORY ? CATEGORY.label : path.basename(WORKBOOK);
 const DRY = process.argv.includes('--dry-run');
 
 const esc = (s) =>
@@ -78,7 +111,6 @@ function slugOf(sheetName) {
 
 // ---------------------------------------------------------------- workbook
 
-const wb = XLSX.readFile(WORKBOOK);
 const aoa = (name) =>
   XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', blankrows: false });
 const cell = (r, i) => String(r[i] ?? '').trim();
@@ -649,6 +681,10 @@ function patchRootIndex(pages) {
   );
   html = html.replace(/(Platform common services &mdash;) \d+ pages/, `$1 ${pages.length} pages`);
   html = html.replace(/Index of all \d+ services/, `Index of all ${pages.length} services`);
+  html = html.replace(
+    /the eleven workbook designs at 01&ndash;11, the other platform capabilities at 12&ndash;22/,
+    `${pages.length} workbook designs at 01&ndash;${pages.length}, one page per service`,
+  );
   html = html.replace(/>All \d+ services</, `>All ${pages.length} services<`);
   html = html.replace(
     /<span class='count'>platform &middot; \d+ pages<\/span>/,
