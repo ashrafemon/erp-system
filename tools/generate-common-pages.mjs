@@ -50,14 +50,14 @@ const WORKBOOK = process.env.WORKBOOK
     );
 
 /**
- * Category workbooks: `../workbooks/*.xlsx`, one file per category, one sheet
+ * Category workbooks: `../workbook/*.xlsx`, one file per category, one sheet
  * per service. Every sheet keeps its own sheet name, so merging the files into
  * one virtual workbook is enough — a service sheet is still the unit of truth.
  */
 function loadCategoryWorkbooks() {
   const dir = process.env.WORKBOOK_DIR
     ? path.resolve(process.env.WORKBOOK_DIR)
-    : path.resolve(ROOT, '../workbooks');
+    : path.resolve(ROOT, '../workbook');
   if (!fs.existsSync(dir)) return null;
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.xlsx')).sort();
   if (!files.length) return null;
@@ -76,7 +76,7 @@ function loadCategoryWorkbooks() {
   };
   combined.SheetNames.sort((a, b) => key(a) - key(b) || a.localeCompare(b));
   const cats = files.filter((f) => !path.basename(f).startsWith('00-')).length;
-  return { wb: combined, label: `workbooks/ — ${cats} category files` };
+  return { wb: combined, label: `workbook/ — ${cats} category files` };
 }
 
 const CATEGORY = process.env.WORKBOOK ? null : loadCategoryWorkbooks();
@@ -335,7 +335,7 @@ function linkify(text) {
 const CSS = fs.readFileSync(path.join(HERE, 'shared.css'), 'utf8');
 
 const lfile = (name, note) =>
-  `<div class='lfile'><span class='fname'>${rich(name)}</span>${
+  `<div class='lfile'><span class='fname'>${linkify(name)}</span>${
     note ? `<span class='lnote'>${linkify(note)}</span>` : ''
   }</div>`;
 
@@ -361,7 +361,7 @@ function fieldTable(tableName) {
     })
     .join('');
   const owner = block.owner
-    ? ` <span class='lnote' style='text-transform:none;letter-spacing:0;font-weight:400'>owned by ${esc(block.owner)}</span>`
+    ? ` <span class='lnote' style='text-transform:none;letter-spacing:0;font-weight:400'>owned by ${linkify(block.owner)}</span>`
     : '';
   return `<div class='lgroup'><div class='lfolder'>${esc(
     tableName,
@@ -399,7 +399,7 @@ function renderSection(sec) {
           // a note such as "None — this service owns no table"
           return `<div class='lgroup'>${g.rows.map((r) => lfile(r.b, r.c)).join('')}</div>`;
         }
-        const own = g.table && TABLES.get(g.table)?.owner ? ` <span class='lnote' style='text-transform:none;letter-spacing:0;font-weight:400'>owned by ${esc(TABLES.get(g.table).owner)}</span>` : '';
+        const own = g.table && TABLES.get(g.table)?.owner ? ` <span class='lnote' style='text-transform:none;letter-spacing:0;font-weight:400'>owned by ${linkify(TABLES.get(g.table).owner)}</span>` : '';
         const head = `<div class='lfolder'>${esc(g.table)}${own}</div>`;
         const intro = g.purpose ? `<p class='intro'>${linkify(g.purpose)}</p>` : '';
         const rows = g.rows
